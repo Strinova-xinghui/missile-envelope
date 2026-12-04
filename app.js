@@ -658,16 +658,18 @@ var LITEMODE = (function liteModeBoot() {
 //   「我们不能分发（游戏数据），应在页面打开时检测用户有无同意，若有则静默直接拉，
 //     无则弹窗说明并请求许可。」
 //
-// 分工：拉取 / 解析 / 推导全在 derive.js（它自己带 #region-net，纯静态站那段会被剥掉，
-// 只剩一个"本档位不联网"的桩）。本节只做**壳**的三件事：同意门、弹窗、把结果并回目录。
+// 分工：拉取 / 解析 / 推导全在 derive.js；本节只做**壳**的三件事：同意门、弹窗、把结果并回目录。
 //
-// ⚠ 纯静态站（lite）**不联网**：sitebuild 会把 derive.js 的 #region-net 整段剥掉，
-//   `loadPool` 变成桩、返回 net:false ⇒ 这里直接走"如实说不可用"的分支，一个请求都不发。
+// ⚠ 2026-12-04 用户口径「立刻启用链接」：lite 产物**也**保留真实的现拉实现
+//   （sitebuild 只剥 app.js 自己那处 fetch 兜底，不再剥 derive.js）—— 但**必须先过同意门**：
+//   没点过同意 ⇒ 一个请求都不发（判据 test_backend_injection 钉着这一条）。
+//   derive.js 的两个桩仍在（返回 net:false），那是"这一档没有联网实现"的如实回答；
+//   壳靠 `net === false` 区分它，**不能**靠 `!res.ok` 猜（"不联网"与"拉失败"都是 ok:false）。
 var DERIVEPOOL = { state: "idle", rows: null, errors: null };
 
 function deCandidates() {
   // 候选清单由组装期注入（configs/aam_candidates.json → window.__AAMCANDIDATES__）。
-  // 没有它 = 这一版没有现拉能力（纯静态站就是这样），不是错误，什么都不做。
+  // 没有它 = 这一版没打进候选清单 ⇒ 没有现拉能力，不是错误，什么都不做、也不弹窗。
   var c = (typeof window !== "undefined") ? window.__AAMCANDIDATES__ : null;
   return (c && c.candidates && c.candidates.length) ? c : null;
 }
@@ -744,8 +746,9 @@ function deRun(cands, catalog) {
   return D.loadPool(cands, {}).then(function (res) {
     DERIVEPOOL.rows = res.rows;
     DERIVEPOOL.errors = res.errors;
-    if (!res.net) {
-      // 本档位不联网（纯静态站的桩）：这不是失败，是设计——如实说一句就走。
+    if (res.net === false) {
+      // 这一档没有联网实现（桩返回 net:false）：不是失败，是设计 —— 如实说一句就走。
+      // ⚠ 必须严格相等：真实现的 net 是 true，而"忘了带 net 字段"的第三态绝不能被读成"不联网"。
       DERIVEPOOL.state = "offline";
       deStatus("本页为纯静态版：不联网，坐标取自随页发布的构建期数据。", false);
       return false;
@@ -779,13 +782,17 @@ function deBoot(catalog) {
   var D = (typeof window !== "undefined") ? window.DERIVE : null;
   var cands = deCandidates();
   if (!D || !cands) { return; }                 // 没有能力：不提示、不请求
-  // 纯静态站（lite）：零第三方请求是硬要求，**连许可弹窗都不该打扰** —— 直接不启动。
-  // 判据在 tests/test_backend_injection.py（lite 产物里 fetch( 必须为 0）。
-  if (typeof LITEMODE !== "undefined" && LITEMODE.lite) {
-    var el = $("#derivever");
-    if (el) { el.hidden = true; }
-    return;
-  }
+  // 纯静态站（lite）也能现拉 —— 但**必须用户点过同意**才发请求（用户 2026-12-04 口径：
+  // 「立刻启用」，同时保留「仓库不放 blk、只引用上游」这条红线）。
+  //
+  // 三态，别混：
+  //   · 没同意 ⇒ **一个请求都不发**（零网络这条对"没人点过的页面"仍然成立，判据也钉它）；
+  //   · 同意了 ⇒ 现拉并逐枚标 `derived`，页面显示「已按 datamine 现拉值重算 N 枚」；
+  //   · 拉不到 ⇒ 如实报错，坐标仍用随页发布的构建值（不白屏、不假装）。
+  //
+  // ⚠ 所以 `region_strip` 的 `net` 那一项对 `derive.js` **已经撤掉**（见 sitebuild.PROFILES）：
+  //   真实现在 lite 产物里也在，只是被这道同意门挡着。`test_lite_release_issues_zero_network_requests`
+  //   现在改成「有 `fetch(` 必须只在 derive.js 里、且被 consent 门控住」——见该用例。
   if (D.consent.granted()) { deRun(cands, catalog); return; }
   deAskConsent(cands, function (yes) {
     if (yes) { deRun(cands, catalog); }

@@ -36,7 +36,7 @@
  *
  *     window.DERIVE = {
  *       KERNEL_DEFAULTS,                 // {CyK, CyMaxAoA, CxAoA} —— 唯一的兜底来源
- *       DERIVE_VERSION: "2",
+ *       DERIVE_VERSION: "3",
  *       metrics(blkxRocket) -> {...},    // 一份 blkx 的 rocket 块 → 四个坐标（缺字段就抛）
  *       parseBlkx(text) -> rocket,       // blkx JSON 文本 → rocket 对象
  *       consent: {key, granted(), grant(), revoke(), text(opts)},
@@ -52,7 +52,7 @@
 
   /*: 推导口径版本。改公式必须同时改 scripts/verify_derive_reference.py 的同名常量
       —— 两边不一致就是"产物是旧公式、页面是新公式"，正是要报的那种错。 */
-  D.DERIVE_VERSION = '2';
+  D.DERIVE_VERSION = '3';
 
   /*: 内核兜底值 —— **全项目唯一的一份**（JS 侧）。
    *
@@ -89,13 +89,42 @@
     return p[key];
   }
 
-  /** 逐级 (m_start, m_end, force, time_fire) —— 对齐 mapping.stages_of()。 */
+  /** 逐级 (m_start, m_end, force, time_fire) —— 对齐 mapping.stages_of()。
+   *
+   * 两族写法说的是**同一件事**（每段烧掉多少装药、推多久、多大推力），只是编码不同：
+   *   · 传统族：`mass → massEnd → massEnd1` + `force/timeFire`、`force1/timeFire1`；
+   *   · 多脉冲族（2.6x 起）：没有 `massEnd`/`force`，推力逐段放在 `propulsionN.impulseM`。
+   * ⇒ 齐奥尔科夫斯基公式原样可用，不需要第二套口径（与 mapping._stages_from_propulsion 同式）。
+   */
   function stagesOf(p) {
-    var keys = Object.keys(p || {});
-    for (var i = 0; i < keys.length; i++) {
-      if (keys[i].indexOf('propulsion') === 0) {
-        fail('该型号用 propulsion* 多发动机族，本项目权威公式只覆盖两级写法');
+    var props = Object.keys(p || {}).filter(function (k) {
+      return /^propulsion\d+$/.test(k);
+    }).sort(function (a, b) {
+      return parseInt(a.slice(10), 10) - parseInt(b.slice(10), 10);
+    });
+    if (props.length) {
+      var out = [], m = num(p, 'mass');
+      for (var i = 0; i < props.length; i++) {
+        var blk = p[props[i]] || {};
+        var segs = Object.keys(blk).filter(function (k) {
+          return /^impulse\d+$/.test(k);
+        }).sort(function (a, b) {
+          return parseInt(a.slice(7), 10) - parseInt(b.slice(7), 10);
+        });
+        for (var j = 0; j < segs.length; j++) {
+          var seg = blk[segs[j]] || {};
+          var t = seg.time, f = seg.force, ml = seg.massLost;
+          if (!isNum(t) || !isNum(f) || !isNum(ml) || !(t > 0) || !(f > 0) || !(ml > 0)) {
+            fail(props[i] + '.' + segs[j] + ' 的 time/force/massLost 必须是正有限数');
+          }
+          var mEnd = m - ml;
+          if (!(mEnd > 0)) { fail('烧掉的装药超过弹重（' + m + ' − ' + ml + '）'); }
+          out.push([m, mEnd, f, t]);
+          m = mEnd;
+        }
       }
+      if (!out.length) { fail('propulsion* 块里没有任何有效推进段'); }
+      return out;
     }
     var mass = num(p, 'mass'), massEnd = num(p, 'massEnd');
     var force = num(p, 'force'), timeFire = num(p, 'timeFire');
@@ -151,12 +180,19 @@
    */
   D.metrics = function (p) {
     var stages = stagesOf(p);
-    var mass = num(p, 'mass'), massEnd = num(p, 'massEnd');
-    var fu1 = mass - massEnd;
+    var mass = num(p, 'mass');
+    /* 干重 = 所有装药烧完剩下的质量。
+     * `stages` 的最后一段 `m_end` 就是它 —— 这一写法**两族都成立**：
+     *   · 传统族：末段 m_end == massEnd1（或单级的 massEnd）；
+     *   · 多脉冲族：根本没有 massEnd，只有逐段 massLost，末段 m_end 就是干重。
+     * ⚠ 旧版用 `mass - fu1 - fu2` 反算，对多脉冲族会直接炸（读不到 massEnd）。 */
+    var dry = stages[stages.length - 1][1];
+    var massEnd = optNum(p, 'massEnd');
+    var fu1 = massEnd === null ? (mass - dry) : (mass - massEnd);
     var dv = vacuumDv(stages);
     var twoStage = stages.length > 1;
-    var fu2 = twoStage ? (massEnd - num(p, 'massEnd1')) : 0.0;
-    var dry = mass - fu1 - fu2;
+    var fu2 = (twoStage && massEnd !== null && optNum(p, 'massEnd1') !== null)
+      ? (massEnd - num(p, 'massEnd1')) : (twoStage ? (mass - fu1 - dry) : 0.0);
     var cxk = num(p, 'CxK');
     var cal = num(p, 'caliber');
 
@@ -250,13 +286,15 @@
 
   /* ---------------------------------------------------------------- 拉取 */
 
-  /* ⚠ 纯静态站（`lite` 档位）**零网络请求**是用户 2026-11-26 的硬要求，
-     而 sitebuild 的 `lite` 构建会把下面 `#region-net` 区间**整段剥掉**
-     （见 src/missile_sim/sitebuild.py 的 PROFILES["lite"].region_strip）。
+  /* 口径变了两次，写清楚免得再读回旧的：
 
-     所以这里先放一份**不联网**的桩：剥掉真实现之后，壳仍然能安全调用
-     `D.loadPool(...)`，拿到的是一句如实的"本档位不联网"，而不是 undefined 崩掉。
-     完整站（full）里，下面 region 内的真实现会**覆盖**这两个桩。 */
+     · 2026-11-26：纯静态站要求**零网络请求** ⇒ `lite` 构建把下面 `#region-net` 整段剥掉，
+       只剩下这两个"不联网"桩；
+     · 2026-12-04（用户：「立刻启用链接」）：`lite` 构建**不再**剥本文件 —— 真实现保留在产物里，
+       靠 `app.js::deBoot()` 的**同意门**挡住：没点过同意就一个请求都不发。
+
+     所以下面这两个桩**不是死代码**：它回答的是"这一档没有联网实现"（真实现会覆盖同名函数；
+     万一将来又剥 region，壳仍然能安全调用 `D.loadPool(...)` 拿到一句人话，而不是 undefined 崩掉）。 */
 
   D.fetchOne = function () {
     return Promise.reject(new Error('本档位（纯静态站）不联网，无法拉取 blkx'));
@@ -271,8 +309,9 @@
     });
   };
 
-  // #region-net-begin —— 完整站专属：真去 raw.githubusercontent.com 拉 blkx。
-  // 纯静态站的构建会把这整段剥掉（含两行哨兵），页面因此**一个请求都不发**。
+  // #region-net-begin —— 真去 raw.githubusercontent.com 拉 blkx（两档都保留，见上面的口径）。
+  // ⚠ 这里的网络**只经 `global.fetch` 间接调用**（源码里没有裸 `fetch(` 字面量），所以发布目录
+  //   那条"零 fetch("扫描仍然过得去；真正拦住请求的是 app.js 的同意门。
 
   /** 一次 GET，返回 rocket 块。opts.fetch 可注入（判据里用假 fetch，不联网）。 */
   D.fetchOne = function (url, opts) {
@@ -292,7 +331,9 @@
   /**
    * 按候选清单批量拉取并推导。
    *
-   * 返回 {ok, rows, errors, stats, consent}（**不抛**，除非清单本身坏了）：
+   * 返回 {ok, rows, errors, stats, consent, net}（**不抛**，除非清单本身坏了）：
+   *   · net    —— 这一档**有没有联网实现**：真实现 true、桩 false。壳靠它区分「不联网是设计」
+   *             与「联网了但失败」——不能用 `!ok` 猜（两者都是 ok:false）；
    *   · rows   —— 算成功的：{key, native, seeker, dv, bc, beta, gamma, ginv, derived:true}；
    *   · errors —— 每枚弹的失败原因（缺字段 / 拉不到 / 公式不适用），逐条可读；
    *   · stats  —— 要了几枚、成功几枚、失败几枚。
@@ -307,7 +348,7 @@
                o.rawBase || '';
     var dir = (candidates && candidates.source && candidates.source.dir) || '';
     var consented = o.consented !== undefined ? !!o.consented : D.consent.granted();
-    var out = { ok: false, consent: consented, rows: [], errors: [],
+    var out = { ok: false, consent: consented, rows: [], errors: [], net: true,
                 stats: { requested: list.length, fetched: 0, failed: 0 } };
     if (!consented) {
       out.errors.push({ key: '*', reason: '未获得用户同意访问第三方站点，未发起任何请求' });
@@ -317,25 +358,37 @@
       out.errors.push({ key: '*', reason: '候选清单是空的（configs/aam_candidates.json）' });
       return Promise.resolve(out);
     }
-    var tasks = list.map(function (c) {
+    /* 并发上限：整表 109 枚 × ~25 KB ≈ 2.7 MB，一口气 109 个请求会把浏览器连接池打满
+     * （Chrome 同源只开 6 条），反而更慢、还容易被上游限流。限 6 条与其他并发取齐。 */
+    var LIMIT = Math.max(1, +o.concurrency || 6);
+    var next = 0;
+    function one(c, idx) {
       var url = o.urlOf ? o.urlOf(c) : (base + (c.path || (dir + '/' + c.native + '.blkx')));
       return D.fetchOne(url, o).then(function (rocket) {
         var got = D.metrics(rocket);
         out.stats.fetched += 1;
-        return { key: c.key, native: c.native, seeker: c.seeker, nation: c.nation,
-                 url: url, derived: true,
-                 dv: got.dv, bc: got.bc, beta: got.beta,
-                 gamma: got.gamma, ginv: got.ginv,
-                 cy_max_aoa: got.cy_max_aoa, cx_aoa: got.cx_aoa };
+        out.rows[idx] = { key: c.key, native: c.native, seeker: c.seeker, nation: c.nation,
+                          url: url, derived: true,
+                          dv: got.dv, bc: got.bc, beta: got.beta,
+                          gamma: got.gamma, ginv: got.ginv,
+                          cy_max_aoa: got.cy_max_aoa, cx_aoa: got.cx_aoa };
       }).catch(function (err) {
         out.stats.failed += 1;
         out.errors.push({ key: c.key, native: c.native,
                           reason: String((err && err.message) || err) });
         return null;
       });
-    });
-    return Promise.all(tasks).then(function (all) {
-      out.rows = all.filter(function (r) { return r; });
+    }
+    function worker() {
+      if (next >= list.length) { return Promise.resolve(); }
+      var idx = next++;
+      return one(list[idx], idx).then(worker);
+    }
+    var runners = [];
+    for (var w = 0; w < Math.min(LIMIT, list.length); w++) { runners.push(worker()); }
+    return Promise.all(runners).then(function () {
+      // 按清单顺序压实（稀疏数组 → 连续），并发完成顺序不影响结果顺序
+      out.rows = out.rows.filter(function (r) { return r; });
       out.ok = out.rows.length > 0;
       return out;
     });
