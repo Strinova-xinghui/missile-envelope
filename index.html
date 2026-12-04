@@ -148,15 +148,12 @@ href="./figures/fig_bg_plane_static.svg">SVG</a></p>
 <div class="pagehead"><p class="eyebrow">MANEUVER ENVELOPE</p>
 <h2>机动性能对比</h2>
 <p class="pagesub">横轴动压、纵轴最大可用过载；左栏选中哪几枚，这里就画哪几枚。
-统一按空重一条曲线；拐点以后由过载指令封顶。滚轮缩放、拖拽平移、双击复位。</p></div>
+统一按空重一条曲线；拐点以后由过载指令封顶。第三张在框线内滚轮缩放、双击复位。</p></div>
 <section class="card figcard" id="man1">
 <header class="cardhead"><div class="cardtitle"><span class="fignum">01</span><div>
 <h2>机动过载包线</h2><p>最大可用过载随动压的变化</p></div></div>
 <div class="cardtools"><span class="figstate" id="man1state">待渲染</span>
-<span class="envtag" id="man1env">参考点取左栏</span>
-<button type="button" class="tool" id="man1zin" title="放大">+</button>
-<button type="button" class="tool" id="man1zout" title="缩小">−</button>
-<button type="button" class="tool" id="man1zreset" title="复位（也可双击图面）">⟲</button></div></header>
+<span class="envtag" id="man1env">参考点取左栏</span></div></header>
 <div class="figbox" id="man1box"><div class="figs2d-host" id="man1host"></div></div>
 <details class="fignotes" open><summary>读图</summary><ul class="notes" id="man1notes"></ul></details>
 </section>
@@ -170,7 +167,7 @@ href="./figures/fig_bg_plane_static.svg">SVG</a></p>
 </section>
 <section class="card figcard" id="man3">
 <header class="cardhead"><div class="cardtitle"><span class="fignum">03</span><div>
-<h2>机动沙盒：始终最大过载转弯</h2><p>俯视图 · 左转轨迹（右转与它对称）· 滚轮缩放 / 双击复位</p></div></div>
+<h2>机动沙盒：始终最大过载转弯</h2><p>俯视图 · 左转轨迹（右转与它对称）· 在框线内滚轮缩放 / 双击复位</p></div></div>
 <div class="cardtools"><span class="figstate" id="man3state">待渲染</span>
 <span class="envtag" id="man3env">环境取左栏</span>
 <button type="button" class="tool" id="man3zin" title="放大">+</button>
@@ -195,8 +192,8 @@ href="./figures/fig_bg_plane_static.svg">SVG</a></p>
 <!-- 弹道模式的三维轨迹视图（手写 WebGL2，零第三方）：必须在 app.js 之前，
      因为 app.js 一启动就要看 window.TRAJFAN 在不在（不在就只留静态图 + 一行说明）。 -->
 <script src="./traj3d.js?v=6a773221"></script>
-<script src="./maneuver2d.js?v=c9416284"></script>
-<script src="./maneuver3d.js?v=2a19f0b3"></script>
+<script src="./maneuver2d.js?v=99becf76"></script>
+<script src="./maneuver3d.js?v=ca393190"></script>
 <!-- 预生成网格的客户端插值层（B 方案）：只读 ./iso_grid.js 的全局，零网络请求。
      ⚠ 必须在 app.js 之前 —— app.js 一启动就要看它在不在。 -->
 <script src="./isointerp.js"></script>
@@ -204,6 +201,6 @@ href="./figures/fig_bg_plane_static.svg">SVG</a></p>
      页面要许可后现拉"。本文件自带 #region-net，纯静态站（lite）那段会被构建期剥掉。 -->
 <script src="./aam_candidates.js?v=cba84956"></script>
 <script src="./derive.js?v=498c22ec"></script>
-<script src="./app.js?v=562e5f1e"></script>
+<script src="./app.js?v=14928891"></script>
 </body>
 </html>

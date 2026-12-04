@@ -940,7 +940,9 @@ function manNotes(d, keys) {
     "过载指令始终给到 reqAccelMax，但低动压时气动不够 —— 想拉也拉不出来，轨迹就是这么被物理约束出来的。",
     "这是带发动机的真实发射：推力、质量、阻力随时间变化，从载机初速起飞。不含自动高抛（弹一离架就进满过载转弯）。",
     "环境参数取左栏的发射高度与发射速度；轨迹在构建期按网格解算，这里双线性插值（实测残差 ≤ 约 1% 半径）。",
-    "滚轮缩放（以图心为锚）、双击复位；也可用右上角 − / ＋ / ⟲。比例只有一个，所以放大后圆还是圆。",
+    "缩放只在框线内响应：鼠标在图框里滚轮才缩放（以图心为锚），双击复位；也可用右上角 − / ＋ / ⟲。",
+    "框线外滚轮照常滚页面 —— 这条是 2026-12-04 用户口径改的（以前绑整块卡片，误触太容易）。",
+    "比例只有一个，所以放大后圆还是圆。",
     missing.length ? ("这些型号没有预计算轨迹（沙盒只跑默认 11 弹池）：" + missing.join("、"))
       : ("网格：高度 " + (alts.length ? (alts[0] / 1000) + "–" + (alts[alts.length - 1] / 1000) + " km" : "—") +
          "、初速 " + (spds.length ? spds[0] + "–" + spds[spds.length - 1] + " m/s" : "—") +
@@ -1241,38 +1243,10 @@ function pageBoot() {
       if (M3 && typeof M3.resetZoom === "function" && host) { M3.resetZoom(host); }
     };
   }
-  // 图1 / 图2 的缩放按钮（滚轮与拖拽在 maneuver2d.js 里绑）。
-  // 只有图1 需要缩放（图2 是对照图，放大会把刻度裁掉；用户 2026-11-25 口径）。
-  [["man1", "envelope", "renderEnvelope"]].forEach(function (cfg) {
-    var prefix = cfg[0], kind = cfg[1], fn = cfg[2];
-    var host = $("#" + prefix + "host");
-    function zoomBy2(factor) {
-      var M2 = window.MANEUVER2D;
-      if (!M2 || !host || typeof M2.zoomOf !== "function") { return; }
-      var z = M2.zoomOf(host, kind);
-      M2.zoomSet(host, kind, z.k * factor, z.x, z.y);
-      var d2 = manData();
-      if (d2 && M2[fn]) {
-        M2[fn](host, d2,
-               (typeof POOL !== "undefined" && POOL.sel) ? POOL.sel.slice() : [],
-               (typeof poolStandard === "function") ? poolStandard() : "");
-      }
-    }
-    if ($("#" + prefix + "zin")) { $("#" + prefix + "zin").onclick = function () { zoomBy2(1.35); }; }
-    if ($("#" + prefix + "zout")) { $("#" + prefix + "zout").onclick = function () { zoomBy2(1 / 1.35); }; }
-    if ($("#" + prefix + "zreset")) {
-      $("#" + prefix + "zreset").onclick = function () {
-        var M2 = window.MANEUVER2D;
-        if (M2 && host && typeof M2.zoomSet === "function") {
-          M2.zoomSet(host, kind, 1, 0, 0);
-          var d3 = manData();
-          if (d3 && M2[fn]) {
-            M2[fn](host, d3, POOL.sel.slice(), poolStandard());
-          }
-        }
-      };
-    }
-  });
+  // ⚠ 2026-12-04 用户口径：**机动性能页的图1 不再缩放**（滚轮/按钮/双击全部撤掉）。
+  //   起因是误触：滚轮绑在整块卡片上，想滚页面时指针一进图区就被吃掉。
+  //   图2 本来就缩放，现在两张一致；`maneuver2d.js` 里那四个出口也一并删了。
+  //   图3（沙盒）保留缩放，但**只在框线内**响应 —— 判定在 `maneuver3d.js` 的 `insidePlot()`。
   manSyncEnv();
   manRender();
   figToolsBoot();

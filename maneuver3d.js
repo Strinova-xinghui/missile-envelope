@@ -653,6 +653,10 @@
                         stroke: st.axis, 'stroke-width': 1 });
 
       var labels = el(svg, 'g', { 'class': 'm3d-labels' });
+      /* 轨迹末端标记 / 引线 / 型号标签属于「数据」：它们随缩放移动，必须夹在框线里。
+         抬头、轴题、图例属于「版式」，本来就在框线外面（标题在上、轴题在下），不能一起裁。 */
+      var plotted = el(svg, 'g', { 'class': 'm3d-labels-plot',
+                                   'clip-path': 'url(#m3d-clip)' });
       var items = [], baseIdx = -1;
       picked.forEach(function (t, i) {
         var isBase = (String(t.key) === baseKeyS);
@@ -668,7 +672,7 @@
                      py: e ? M.projectPoint(fit, e[0], e[1]).y : fit.cy,
                      color: color });
       });
-      drawEnd(labels, fit, rect, items, st, baseIdx);
+      drawEnd(plotted, fit, rect, items, st, baseIdx);
       drawLegend(labels, rect, st);
 
       // 抬头 + 高度档
@@ -712,14 +716,37 @@
     return out;
   };
 
-  /* 缩放与平移：挂在宿主元素上一次（重画不重复绑）。
-     滚轮 = 以指针为锚点缩放；拖拽 = 平移；双击 = 复位。 */
+  /* 指针是否落在**画区（框线）**里 —— 用 viewBox 坐标判，不依赖任何 CSS 尺寸假设。
+     2026-12-04 用户口径：图3 的滚轮缩放只在框线内生效。
+     以前绑在整块宿主上：想滚页面的人指针落在卡片上就被吃掉滚动，一不留神就把图放大了。
+     判定用 getBoundingClientRect + preserveAspectRatio="xMidYMid meet" 的等比映射；
+     拿不到尺寸/坐标（无头环境、桩对象）时返回 true —— 宁可像以前那样能滚，也不要静默失灵。 */
+  function insidePlot(svgEl, ev) {
+    if (!svgEl || typeof svgEl.getBoundingClientRect !== 'function') { return true; }
+    var cr = svgEl.getBoundingClientRect();
+    if (!cr || !(cr.width > 0) || !(cr.height > 0)) { return true; }
+    var cx = +ev.clientX, cy = +ev.clientY;
+    if (!isFinite(cx) || !isFinite(cy)) { return true; }
+    var view = M.VIEW;
+    var sc = Math.min(cr.width / view.w, cr.height / view.h);
+    if (!(sc > 0)) { return true; }
+    var ox = cr.left + (cr.width - view.w * sc) / 2;
+    var oy = cr.top + (cr.height - view.h * sc) / 2;
+    var vx = (cx - ox) / sc, vy = (cy - oy) / sc;
+    var r = M.rectOf(view);
+    return vx >= r.x && vx <= r.x + r.w && vy >= r.y && vy <= r.y + r.h;
+  }
+  M.insidePlot = insidePlot;
+
+  /* 缩放：挂在宿主元素上一次（重画不重复绑）。
+     滚轮 = 以图心为锚点缩放（只在框线内响应）；双击 = 复位（同样只在框线内）。 */
   function bindZoom(host) {
     if (!host || host._m3dZoomBound) { return; }
     host._m3dZoomBound = true;
-    var drag = null;
     host.addEventListener('wheel', function (ev) {
       if (!last) { return; }
+      // 框线外**不拦截**：直接放行，页面照常滚动（这就是这条口径的全部意义）。
+      if (!insidePlot(host.querySelector ? host.querySelector('svg') : null, ev)) { return; }
       ev.preventDefault();
       var z = M.zoomOf(host);
       var factor = Math.pow(1.0015, -ev.deltaY);        // 向上滚 = 放大
@@ -735,7 +762,8 @@
     //   等比例缩放到宿主宽度的（viewBox + preserveAspectRatio），CSS 宽度与 viewBox 宽度不等，
     //   一个 CSS 像素不等于一个 viewBox 单位 —— 每次移动都会被放大一倍。
     //   降级：只留滚轮缩放（锚点在图心）与卡片按钮，完全不依赖坐标换算。
-    host.addEventListener('dblclick', function () {
+    host.addEventListener('dblclick', function (ev) {
+      if (!insidePlot(host.querySelector ? host.querySelector('svg') : null, ev)) { return; }
       M.zoomSet(host, 1, 0, 0);
       M.redraw();
     });

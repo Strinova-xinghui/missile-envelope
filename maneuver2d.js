@@ -584,10 +584,12 @@
     if (model.error) { notice(svg, rect, st, model.error); return model; }
 
     var axis = M.axisOf(model.xlim, model.ylim);
-    var z = M.zoomOf(host, 'envelope');
-    var proj = M.zoomedProject(rect, axis, z);
+    /* 2026-12-04 用户口径：图1 不再缩放。
+     * 滚轮命中的是整块卡片（含轴题、图例、留白）—— 想滚页面时指针落在卡片上就被它吃掉，
+     * 一不留神就缩放，读图被打断。图2 本来就不缩放（对照图），所以本文件的缩放代码整块删掉，
+     * 只留这一条默认投影。 */
+    var proj = function (q, n) { return M.project(rect, axis, q, n); };
     frame(svg, rect, axis, st, { yLabels: true });
-    bindZoom(host, 'envelope', function () { M.renderEnvelope(host, data, keys, baseKey); });
 
     /* 参考工况的竖虚线（画在曲线下面，别挡数据）。 */
     if (model.q_ref !== null) {
@@ -655,7 +657,7 @@
       return { color: s.color, label: s.label, note: s.note };
     }));
     style(html(host, 'p', 'm2d-foot',
-               model.mass_text + '；三角 = 气动上限与指令上限相等的动压，圆点 = 参考动压处的值。滚轮缩放、拖拽平移、双击复位。'),
+               model.mass_text + '；三角 = 气动上限与指令上限相等的动压，圆点 = 参考动压处的值。'),
           { margin: '6px 0 0', fontSize: '11px', lineHeight: '1.5', opacity: '0.78' });
     return model;
   };
@@ -666,65 +668,12 @@
    * 所以这里只做一件事：按 y 顺序把标签排开（不互相压住），
    * 每个标签从它的锚点拉一根引线过去。
    */
-  /* ---- 缩放 / 平移（图1 与 图2 都用；按宿主元素与图种各存一份）---- */
-  var ZOOM = { min: 0.6, max: 30 };
-  M.ZOOM = ZOOM;
-
-  M.zoomOf = function (host, kind) {
-    if (!host) { return { k: 1, x: 0, y: 0 }; }
-    if (!host._m2dZoom) { host._m2dZoom = {}; }
-    var key = String(kind || 'envelope');
-    if (!host._m2dZoom[key]) { host._m2dZoom[key] = { k: 1, x: 0, y: 0 }; }
-    return host._m2dZoom[key];
-  };
-
-  M.zoomSet = function (host, kind, k, x, y) {
-    var z = M.zoomOf(host, kind);
-    z.k = Math.min(ZOOM.max, Math.max(ZOOM.min, +k || 1));
-    z.x = +x || 0;
-    z.y = +y || 0;
-    return z;
-  };
-
-  /*
-   * 把射影带上缩放与平移。
-   * ⚠ 只改屏幕坐标（px/py），不碰轴域：刻度值不变、线也不变形。
-   * 这样放大以后标签仍紧贴曲线，不会脱开。
-   */
-  M.zoomedProject = function (rect, axis, z) {
-    var cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
-    var k = (z && z.k) || 1;
-    return function (q, n) {
-      var p = M.project(rect, axis, q, n);
-      return { x: cx + (p.x - cx) * k + ((z && z.x) || 0),
-               y: cy + (p.y - cy) * k + ((z && z.y) || 0) };
-    };
-  };
-
-  function bindZoom(host, kind, redraw) {
-    if (!host || host['_m2dZb' + kind]) { return; }
-    host['_m2dZb' + kind] = true;
-    var drag = null;
-    host.addEventListener('wheel', function (ev) {
-      ev.preventDefault();
-      var z = M.zoomOf(host, kind);
-      var factor = Math.pow(1.0015, -ev.deltaY);
-      var k2 = Math.min(ZOOM.max, Math.max(ZOOM.min, z.k * factor));
-      if (Math.abs(k2 - z.k) < 1e-6) { return; }
-      // 以图心为锚：不需要屏幕→图内坐标换算，任何 CSS 尺寸下行为一致。
-      M.zoomSet(host, kind, k2, z.x, z.y);
-      redraw();
-    }, { passive: false });
-    // ⚠ 2026-11-25 用户口径：**去掉拖拽平移**（拖 1 结果动了 2）。
-    //   根因是屏幕像素与 viewBox 单位不等（CSS 宽度 ≠ viewBox 宽度），一个 CSS 像素
-    //   等于多个 viewBox 单位，于是每次拖动都被放大一倍。
-    //   降级：只留滚轮（图心为锚）与按钮缩放，不再依赖坐标换算。
-    host.addEventListener('dblclick', function () {
-      M.zoomSet(host, kind, 1, 0, 0);
-      redraw();
-    });
-  }
-  M.bindZoom = bindZoom;
+  /* 2026-12-04 用户口径：本文件不再提供缩放（图1 的滚轮/按钮/双击全部撤掉）。
+   * 原来的 `zoomOf / zoomSet / zoomedProject / bindZoom` 四个出口一并删除，不是留着不调用 ——
+   * 留着就总会有人再接回去，而这条口径的起因是误触：滚轮事件绑在整块卡片上，
+   * 想滚页面的人一进图区就被吃掉滚动、图还跟着缩放。
+   * 图2 一直是「对照图，不缩放」，现在两张一致。
+   * 判据见 `tests/test_maneuver.py::test_envelope_has_no_zoom_handlers`（含反证）。 */
 
   function placeEnvelopeTags(svg, rect, st, items, proj) {
     if (!items.length) { return; }
