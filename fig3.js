@@ -284,7 +284,10 @@
       badge.textContent = String(text || '');
       badge.hidden = !text;
     }
-    var gl = cv.getContext('webgl2', { antialias: true });
+    // `preserveDrawingBuffer: true` 是给**复制/导出 PNG**用的：默认的 WebGL 画布在合成后
+    // 会被清空，`drawImage(canvas)` / `toBlob()` 拿到的是**一片空白**（页面看起来完全正常）。
+    // 代价只是一次额外拷贝 —— 这张图是静态散点，不是 60fps 游戏。
+    var gl = cv.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
     if (!gl) {
       var msg = document.createElement('div');
       msg.className = 'fig3-fail';

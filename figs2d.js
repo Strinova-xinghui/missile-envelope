@@ -86,6 +86,11 @@
     var mantissa = step / mag;
     var equalParts = (Math.abs(mantissa - 2.0) < 1e-9 || Math.abs(mantissa - 2.5) < 1e-9) ? 4 : mpm;
     var decimals = Math.max(0, -Math.floor(Math.log10(step)));
+    // ⚠ 与 figures.axis_ticks() 逐位对齐：跨 2.5 档（step=2.5 / 0.0025）在该位数下
+    //   写不精确（会舍成 3 / 0.003），必须多给一位。
+    if (Math.abs(step * Math.pow(10, decimals) - Math.round(step * Math.pow(10, decimals))) > 1e-9) {
+      decimals += 1;
+    }
     var majors = [], minors = [], out = [];
     var first = Math.ceil(a / step) * step;
     for (var v = first; v <= b + 1e-9; v += step) {
@@ -589,12 +594,21 @@
       var off = inset(edge, r.w ? r : { w: r.w, h: r.h });
       return r;
     }
-    function candidates(c) {                     // 该线的 13 个候选位（含内偏与 clamp）
+    // 2026-11-26：原来只沿**内法线**滑（13 位），层数一多就挤不开、只能 cramped 硬挤。
+    // 这里补上**垂直错位**（与 Python 侧 NSTAR_LABEL_DY_PX 同口径）：每个横位再试若干 y 偏移。
+    // 步长必须 **大于标签高占轴高的比例**（实测标签高 12.2px / 轴高 350px = 0.035），
+    // 否则相邻两档仍会上下相交（旧 0.012 就是这个错）。取 0.040 略宽于 0.035。
+    var dy_ratios = [0, 0.040, -0.040, 0.080, -0.080, 0.120, -0.120,
+                     0.160, -0.160, 0.200, -0.200, 0.240, -0.240];
+    function candidates(c) {                     // 该线的候选位（横向 13 位 × 垂直 15 档）
       var res = [], off = inset(c.edge, c.box);
       for (var k = 0; k <= 12; k++) {
         var adv = k * (slide / 12);
+        for (var di = 0; di < dy_ratios.length; di++) {
         var p = { x: c.p0.x + c.ux * adv + off.x, y: c.p0.y + c.uy * adv + off.y };
         p.x = Math.min(Math.max(p.x, rect.x + c.box.w / 2 + 1), rect.x + rect.w - c.box.w / 2 - 1);
+        p.y = Math.min(Math.max(p.y, rect.y + c.box.h / 2 + 1), rect.y + rect.h - c.box.h / 2 - 1);
+        p.y = p.y + dy_ratios[di] * rect.h;      // 垂直错位（clamp 之后再挪）
         p.y = Math.min(Math.max(p.y, rect.y + c.box.h / 2 + 1), rect.y + rect.h - c.box.h / 2 - 1);
         var r = { x0: p.x - c.box.w / 2, y0: p.y - c.box.h / 2,
                   x1: p.x + c.box.w / 2, y1: p.y + c.box.h / 2 };
@@ -606,6 +620,7 @@
           if (g < minGapHere) { minGapHere = g; }
         });
         res.push({ x: p.x, y: p.y, box: r, inFrame: inFrame, minGap: minGapHere, slid: k });
+        }
       }
       return res;
     }
