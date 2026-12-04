@@ -250,6 +250,22 @@ CSSEOF && wc -l .tmp_css2.txt
    同一段文字不出现两遍。 */
 .figbox .figs2d-notes{display:none}
 
+/* 图面右上角的导出按钮（用户 2026-12-04 口径：半透明小按钮，复制图片 / 导出文件）
+   只挂在**对比图**上（图1/图2/图3 与机动性能三块）；飞行轨迹沙盒不挂。
+   位置绝对贴在 .figbox 右上角，平时淡出、鼠标移上去才实。
+   ⚠ 这一段**必须留在 `#region-backend` 之外**：它属于纯静态站也要的东西（`lite` 会把
+   后端那一段整块剥掉）。第一版误放在里面，构建出来的 CSS 里一条都没有 —— 而页面
+   照常 200、按钮照常出现在 DOM 里，只是**没有定位也没有透明度**（看起来像排版坏了）。 */
+.figbox{position:relative}
+.figtools{position:absolute;right:10px;top:8px;display:flex;gap:6px;z-index:5;opacity:.34;
+  transition:opacity .15s}
+.figbox:hover .figtools,.figtools:focus-within{opacity:1}
+.figtools button{padding:2px 8px;font-size:11px;line-height:1.6;border-radius:6px;cursor:pointer;
+  border:1px solid rgba(31,41,51,.14);background:rgba(255,255,255,.72);color:#3d4a57;
+  backdrop-filter:blur(2px)}
+.figtools button:hover{border-color:var(--accent);color:var(--accent);background:#fff}
+@media (max-width:600px){.figtools{opacity:.75}}
+
 /* 本文件是 lite 档（纯静态站）的产物：源码里 `#region-backend` 那段已被构建期剥除（见 src/missile_sim/sitebuild.py 的 PROFILES.region_strip）。 */
 
 /* 弹道模式的三维轨迹（画在图1 卡片里）：画布跟着容器走，尺寸/DPR 由 traj3d.js 管。 */
