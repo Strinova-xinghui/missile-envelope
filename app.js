@@ -717,7 +717,9 @@ function deApply(catalog, pool) {
   (pool.rows || []).forEach(function (r) { byNative[String(r.native)] = r; });
   var out = {};
   Object.keys(catalog || {}).forEach(function (k) { out[k] = catalog[k]; });
+  var seen = {};
   out.missiles = (catalog.missiles || []).map(function (m) {
+    seen[String(m.native)] = true;
     var hit = byNative[String(m.native)];
     if (!hit) { return m; }
     var copy = {};
@@ -727,6 +729,28 @@ function deApply(catalog, pool) {
     copy.derived = true;
     return copy;
   });
+  /* 上游新弹（2.62 起会不断冒出来）：目录里没有的，**现拉算出来的就补一行**。
+     不补的话「AAM 默认放行」算完了却看不见、也选不了 —— 那正是白名单时代的同一个毛病。
+     这些行只活在本页内存里（不写回 catalog.js），in_pool11=false，孪生标记为空。 */
+  var added = 0;
+  Object.keys(byNative).forEach(function (native) {
+    if (seen[native]) { return; }
+    var r = byNative[native];
+    var name = String(r.key || native);
+    out.missiles.push({
+      key: name, native: native, label: name, full_name: name,
+      seeker: r.seeker || null, in_pool11: false, duplicate_of: null,
+      default_hidden: false, derived: true,
+      dv: r.dv, bc: r.bc, beta: r.beta, gamma: r.gamma, ginv: r.ginv,
+    });
+    added += 1;
+  });
+  if (added) {
+    out.missiles.sort(function (a, b) {
+      return String(a.label || a.key).localeCompare(String(b.label || b.key), "zh");
+    });
+  }
+  out.derived_added = added;
   return out;
 }
 
@@ -767,8 +791,10 @@ function deRun(cands, catalog) {
     poolMount3d();
     poolSet(POOL.sel, false);
     var bad = (res.errors || []).length;
+    var added = merged.derived_added || 0;
     deStatus(D.versionLine({ source: "datamine 现拉" }) +
              " · 已按现拉值重算 " + res.rows.length + " 枚" +
+             (added ? ("（其中 " + added + " 枚构建期目录里没有，已加入弹池）") : "") +
              (bad ? ("（" + bad + " 枚拉取失败，保持构建期值）") : ""), false);
     return true;
   }).catch(function (e) {
