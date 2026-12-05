@@ -693,15 +693,23 @@
                            transform: 'rotate(-90 16 ' + fmt(rect.y + rect.h / 2, 1) + ')' },
          '横向 z（m），左转为正');
 
+      /* 空态的三种情形要分清（2026-12-05 用户实测：选了 6 枚非标准弹，页面只说
+         "该高度档没有可画的轨迹"，看着像坏了，其实是这些型号根本没有预计算轨迹）。 */
+      var allMissing = hasKeys && missing.length > 0 && missing.length === order.length;
       if (!picked.length) {
         if (hasKeys && !Object.keys(want).length) {
           drawHint(svg, rect, st, ['尚未选择导弹。'], true);
+        } else if (allMissing) {
+          drawHint(svg, rect, st,
+                   ['这些型号没有预计算轨迹。',
+                    '沙盒只覆盖 11 枚标准弹池（120A/120C/120D/MICA/AAM-4/PL-12/PL-12A/R-77/R-77-1/Derby/R-Darter），',
+                    '其余型号需要完整版（本地）现算。'], true);
         } else {
           drawHint(svg, rect, st,
                    ['该高度档没有可画的轨迹。', '可用档：' + (alts || '—')], true);
         }
       }
-      if (missing.length) {
+      if (missing.length && !allMissing) {
         drawHint(svg, rect, st,
                  ['本档无预计算轨迹：' + missing.join('、'),
                   '可用档：' + (alts || '—')], false);
