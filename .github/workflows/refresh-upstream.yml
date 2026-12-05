@@ -1,0 +1,157 @@
+# 上游一更新，**云端**重算三要素 + 机动，并把站点推到 gh-pages（2026-12-05）。
+#
+# 为什么是"云端"而不是本机：内核现在**数据缺席也能 import**（PRESETS 为空、INPUTS_ABSENT=True），
+# 上游快照在 runner 的临时目录里浅克隆 + sparse，游戏数据**从不进仓库、也不进产物**。
+#
+# ⚠ 两个前提（缺一个就不会跑）：
+#   1. 源码要在 GitHub 上有一个**干净快照**分支（本仓用 `lastest`：orphan 提交、树里没有
+#      `vendor/wt-missile/inputs`）。更新它用 `scripts/publish_github.ps1`（Route A，含出站闸门）。
+#   2. cron **只跑默认分支上的 workflow**；本仓默认分支是 `gh-pages`，所以本文件要放在
+#      `gh-pages` 的 `.github/workflows/` 下（`refresh_site.py` 发布时会**保留**这个目录），
+#      源码则通过下面的 `checkout ref: lastest` 取。若把默认分支改成源码分支，本文件放源码分支即可。
+name: refresh-upstream
+on:
+  schedule:
+    - cron: "17 3 * * *"        # 每天 03:17 UTC = 11:17 北京时间
+  workflow_dispatch:
+permissions:
+  contents: write               # 推 gh-pages
+concurrency:
+  group: refresh-upstream
+  cancel-in-progress: true
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      PYTHONUTF8: "1"
+      PYTHONPATH: ${{ github.workspace }}/src
+      WT_MISSILE_FAST_CACHE: ${{ github.workspace }}/.cache/wt-missile
+      SOURCE_REF: lastest       # 干净快照分支（不含游戏数据）
+    steps:
+      - name: 取源码快照（干净分支）
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
+          path: src
+          fetch-depth: 1
+
+      - name: 取已发布的站点（gh-pages，用来做镜像发布）
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: gh
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v4
+        with:
+          path: .cache/wt-missile
+          key: kernel-${{ hashFiles('src/vendor/wt-missile/wt_missile.py') }}
+
+      - name: 上游版本探针（10 B）
+        id: probe
+        run: |
+          v=$(curl -fsS --max-time 30 https://raw.githubusercontent.com/gszabi99/War-Thunder-Datamine/master/version)
+          test -n "$v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "上游版本：$v"
+
+      - name: 与已发布产物比版本（相同就早退）
+        id: gate
+        run: |
+          cur=$(python -c "import json;print(json.load(open('gh/catalog.json'))['solver'].get('data_version'))" || true)
+          echo "已发布：$cur"
+          if [ "$cur" = "${{ steps.probe.outputs.version }}" ]; then
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            echo "已是最新，跳过重算"
+          fi
+
+      - name: 取上游快照（浅克隆 + sparse，只在 $RUNNER_TEMP）
+        if: steps.gate.outputs.skip != '1'
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse             --branch "${{ steps.probe.outputs.version }}"             https://github.com/gszabi99/War-Thunder-Datamine.git "$RUNNER_TEMP/dm"
+          cd "$RUNNER_TEMP/dm"
+          git sparse-checkout set aces.vromfs.bin_u/gamedata/weapons/rocketguns lang.vromfs.bin_u/lang
+
+      - name: 算（三要素 + 机动）
+        if: steps.gate.outputs.skip != '1'
+        working-directory: src
+        run: |
+          python -m pip install --quiet numpy matplotlib
+          python scripts/refresh_from_upstream.py --datamine "$RUNNER_TEMP/dm" --ref "${{ steps.probe.outputs.version }}" --force
+
+      - name: 硬门禁：产物自校验（数据缺席也跑得动）
+        if: steps.gate.outputs.skip != '1'
+        working-directory: src
+        run: |
+          # ⚠ 这里不能跑 -k aam：它有一条判据要读内核自带的 2.59 presets 表（168 条），
+          #   而 runner 上数据缺席（PRESETS={}）—— 那条判据只在本机成立。
+          # 门禁改成"结构 + 数值域"：数量、可算/不可算一致、轨迹网格大小、schema、n_max 域。
+          python tests/run_tests.py -k kernel_data
+          python - <<'PY'
+          import json, sys
+          from missile_sim import maneuver, pool
+          c = json.load(open("results/missile_catalog.json", encoding="utf-8"))
+          m = json.load(open("results/maneuver_envelope.json", encoding="utf-8"))
+          bad = []
+          if c["count"] < 150:
+              bad.append("目录只有 %d 型" % c["count"])
+          if c["computable"] != c["count"] - len(c["unsupported"]):
+              bad.append("可算数与 unsupported 对不上")
+          for u in c["unsupported"]:
+              if not (u.get("kernel_reason") or u.get("reason")):
+                  bad.append("不可算条目没写原因：%s" % u.get("key"))
+          if m.get("schema") != maneuver.SCHEMA:
+              bad.append("机动 schema=%r" % m.get("schema"))
+          if len(m["missiles"]) < 150:
+              bad.append("机动只有 %d 型" % len(m["missiles"]))
+          want = len(pool.POOL) * len(m["track_alt_m"]) * len(m["track_speed_ms"])
+          if len(m["tracks"]) != want:
+              bad.append("轨迹 %d 条，应为 %d" % (len(m["tracks"]), want))
+          for row in m["missiles"]:
+              vals = [v for v in row["n_max"] if v is not None]
+              if vals and max(vals) > float(row["n_cmd"]) * 1.35 + 2.0:
+                  bad.append("%s 的 n_max 越界" % row["key"])
+          if bad:
+              print("硬门禁失败：")
+              for b in bad:
+                  print("  x", b)
+              sys.exit(1)
+          print("硬门禁通过：目录 %d 型（可算 %d）、机动 %d 型 / %d 轨迹"
+                % (c["count"], c["computable"], len(m["missiles"]), len(m["tracks"])))
+          PY
+
+      - name: 建站 + 镜像到 gh-pages（保留 .github/ 与 .git）
+        if: steps.gate.outputs.skip != '1'
+        working-directory: src
+        run: |
+          python scripts/refresh_site.py --skip-refresh --deploy-to "$GITHUB_WORKSPACE/gh"
+          cd "$GITHUB_WORKSPACE/gh"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "站点无变化"; exit 0
+          fi
+          git commit -q -m "auto: 上游 ${{ steps.probe.outputs.version }} 重算（三要素 + 机动）"
+          git push origin gh-pages
+
+      - name: 产物摘要（Actions 日志里一眼看到）
+        if: steps.gate.outputs.skip != '1'
+        working-directory: src
+        run: |
+          python - <<'PY'
+          import json
+          c = json.load(open("results/missile_catalog.json", encoding="utf-8"))
+          m = json.load(open("results/maneuver_envelope.json", encoding="utf-8"))
+          print("三要素：%d 型（%d 可算）、data_version=%s"
+                % (c["count"], c["computable"], c["solver"].get("data_version")))
+          print("机动：%d 型 / %d 条轨迹、schema=%s"
+                % (len(m["missiles"]), len(m["tracks"]), m["schema"]))
+          print("算不出的（catalog）：", [u["key"] for u in c["unsupported"]])
+          print("算不出的（maneuver）：", [u["key"] for u in m.get("unmeasurable_missiles", [])])
+          PY
