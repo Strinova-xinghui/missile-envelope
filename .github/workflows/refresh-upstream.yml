@@ -14,6 +14,11 @@ on:
   schedule:
     - cron: "17 3 * * *"        # 每天 03:17 UTC = 11:17 北京时间
   workflow_dispatch:
+    inputs:
+      force:
+        description: "忽略「已是最新」，强制重算一轮（验证用）"
+        type: boolean
+        default: false
 permissions:
   contents: write               # 推 gh-pages
 concurrency:
@@ -65,6 +70,10 @@ jobs:
         run: |
           cur=$(python -c "import json;print(json.load(open('gh/catalog.json'))['solver'].get('data_version'))" || true)
           echo "已发布：$cur"
+          if [ "${{ inputs.force }}" = "true" ]; then
+            echo "force=true：不早退，强制重算"
+            exit 0
+          fi
           if [ "$cur" = "${{ steps.probe.outputs.version }}" ]; then
             echo "skip=1" >> "$GITHUB_OUTPUT"
             echo "已是最新，跳过重算"
