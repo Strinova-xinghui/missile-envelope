@@ -30,7 +30,9 @@ jobs:
     timeout-minutes: 120
     env:
       PYTHONUTF8: "1"
-      PYTHONPATH: ${{ github.workspace }}/src
+      # ⚠ 源码 checkout 在 path: src 下，而包本身还在它的 src/ 里（src/src/missile_sim）；
+      #   写 workspace/src 会让内联 python 找不到包（2026-12-05 run 47499241533 的硬门禁就这么挂的）。
+      PYTHONPATH: ${{ github.workspace }}/src/src
       WT_MISSILE_FAST_CACHE: ${{ github.workspace }}/.cache/wt-missile
       SOURCE_REF: lastest       # 干净快照分支（不含游戏数据）
     steps:
