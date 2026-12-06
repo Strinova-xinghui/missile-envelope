@@ -12,7 +12,9 @@
 name: refresh-upstream
 on:
   schedule:
-    - cron: "17 3 * * *"        # 每天 03:17 UTC = 11:17 北京时间
+    # 每小时第 17 分探一次上游版本（10 B）；版本没变就早退（约 20 s），
+    # 变了才真算 —— 这就是"上游一更新就触发"。
+    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       force:
@@ -58,6 +60,16 @@ jobs:
         with:
           path: .cache/wt-missile
           key: kernel-${{ hashFiles('src/vendor/wt-missile/wt_missile.py') }}
+
+      # 逐弹增量缓存（results/cache/maneuver/<native>.json）：
+      # 指纹 = 内核 sha + 算法版本 + 该弹 blk + 全部计算参数。没变的弹直接复用，不跑仿真。
+      # key 里带 run_id 保证每轮都"存得进去"；restore-keys 前缀保证总能把上一份捞回来。
+      - uses: actions/cache@v4
+        with:
+          path: src/results/cache/maneuver
+          key: maneuver-${{ hashFiles('src/vendor/wt-missile/wt_missile.py', 'src/src/missile_sim/maneuver.py') }}-${{ github.run_id }}
+          restore-keys: |
+            maneuver-${{ hashFiles('src/vendor/wt-missile/wt_missile.py', 'src/src/missile_sim/maneuver.py') }}-
 
       - name: 上游版本探针（10 B）
         id: probe
@@ -105,9 +117,17 @@ jobs:
           python tests/run_tests.py -k kernel_data
           python - <<'PY'
           import json, sys
-          from missile_sim import maneuver, pool
+          from missile_sim import maneuver
           c = json.load(open("results/missile_catalog.json", encoding="utf-8"))
           m = json.load(open("results/maneuver_envelope.json", encoding="utf-8"))
+          alts = [float(a) for a in m["track_alt_m"]]
+          spds = [float(v) for v in m["track_speed_ms"]]
+          grid = len(alts) * len(spds)
+          by_key = {}
+          for row in m["tracks"]:
+              k = str(row["key"])
+              by_key[k] = by_key.get(k, 0) + 1
+          keys = {str(r["key"]) for r in m["missiles"]}
           bad = []
           if c["count"] < 150:
               bad.append("目录只有 %d 型" % c["count"])
@@ -120,9 +140,18 @@ jobs:
               bad.append("机动 schema=%r" % m.get("schema"))
           if len(m["missiles"]) < 150:
               bad.append("机动只有 %d 型" % len(m["missiles"]))
-          want = len(pool.POOL) * len(m["track_alt_m"]) * len(m["track_speed_ms"])
-          if len(m["tracks"]) != want:
-              bad.append("轨迹 %d 条，应为 %d" % (len(m["tracks"]), want))
+          if len(by_key) < 150:
+              bad.append("只有 %d 枚有预计算轨迹" % len(by_key))
+          extra = set(by_key) - keys
+          if extra:
+              bad.append("轨迹里出现目录外型号：%r" % sorted(extra)[:3])
+          for k, n in by_key.items():
+              if n != grid:
+                  bad.append("%s 轨迹 %d 条，应为 %d（%d 高度 x %d 初速）"
+                             % (k, n, grid, len(alts), len(spds)))
+          for u in (m.get("unmeasurable_missiles") or []):
+              if not u.get("reason"):
+                  bad.append("unmeasurable 没写原因：%s" % u.get("key"))
           for row in m["missiles"]:
               vals = [v for v in row["n_max"] if v is not None]
               if vals and max(vals) > float(row["n_cmd"]) * 1.35 + 2.0:
@@ -132,8 +161,9 @@ jobs:
               for b in bad:
                   print("  x", b)
               sys.exit(1)
-          print("硬门禁通过：目录 %d 型（可算 %d）、机动 %d 型 / %d 轨迹"
-                % (c["count"], c["computable"], len(m["missiles"]), len(m["tracks"])))
+          print("硬门禁通过：目录 %d 型（可算 %d）、机动 %d 型 / %d 轨迹（%d 枚有轨迹）"
+                % (c["count"], c["computable"], len(m["missiles"]),
+                   len(m["tracks"]), len(by_key)))
           PY
 
       - name: 建站 + 镜像到 gh-pages（保留 .github/ 与 .git）
