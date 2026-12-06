@@ -700,10 +700,24 @@
         if (hasKeys && !Object.keys(want).length) {
           drawHint(svg, rect, st, ['尚未选择导弹。'], true);
         } else if (allMissing) {
-          drawHint(svg, rect, st,
-                   ['这些型号没有预计算轨迹。',
-                    '沙盒只覆盖 11 枚标准弹池（120A/120C/120D/MICA/AAM-4/PL-12/PL-12A/R-77/R-77-1/Derby/R-Darter），',
-                    '其余型号需要完整版（本地）现算。'], true);
+          /* 全量覆盖之后，"没有轨迹"只剩两种可能：型号不在目录里，或内核明确算不出来。
+             把后者（带内核原话）写在图上（用户 2026-12-06 反馈：别再只说"该高度档没有"）。 */
+          var errs = {};
+          ((payload && payload.unmeasurable_missiles) || []).forEach(function (u) {
+            if (u && u.key) { errs[String(u.key)] = String(u.reason || ''); }
+          });
+          var lines = ['这些型号没有预计算轨迹。'];
+          order.forEach(function (k) {
+            if (lines.length >= 4) { return; }
+            var why = errs[k];
+            if (why) {
+              lines.push(String(k) + '：' + why.replace(/^[A-Za-z]+Error: /, ''));
+            }
+          });
+          if (lines.length === 1) {
+            lines.push('型号不在当前目录里，或需要完整版（本地）现算。');
+          }
+          drawHint(svg, rect, st, lines, true);
         } else {
           drawHint(svg, rect, st,
                    ['该高度档没有可画的轨迹。', '可用档：' + (alts || '—')], true);
