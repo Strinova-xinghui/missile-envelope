@@ -531,21 +531,3 @@ CSSEOF && wc -l .tmp_css2.txt
    配色一律取 CSS 变量，与后端条同一套观感（不新增色值）。 */
 .lite-notice{margin:0 0 14px;padding:9px 12px;border:1px solid var(--line);border-left:3px solid var(--accent, var(--line));
   border-radius:4px;background:var(--card);color:var(--fg);font-size:12px;line-height:1.6}
-/* datamine 现拉的版本行（数据从哪儿来 / 拉了几枚）；不一致或失败时变红。配色取 CSS 变量。 */
-.derive-ver{margin:0 0 12px;padding:6px 10px;border:1px solid var(--line);border-radius:4px;
-  background:var(--card);color:var(--dim);font-size:12px;line-height:1.5;
-  font-variant-numeric:tabular-nums}
-.derive-ver[hidden]{display:none}
-.derive-ver-bad{border-color:#e0b4b4;background:#fdf4f4;color:#8a3a3a}
-/* 许可弹窗（首次访问才出现；拒绝后不再打扰）：遮罩 + 白卡片，不引入任何第三方样式。 */
-.de-modal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
-  padding:24px;background:rgba(20,20,20,.42)}
-.de-card{max-width:560px;padding:20px 22px;border-radius:10px;background:var(--card);
-  border:1px solid var(--line);box-shadow:0 12px 40px rgba(0,0,0,.18)}
-.de-title{margin:0 0 10px;font-size:16px;font-weight:700}
-.de-line{margin:0 0 8px;font-size:13px;line-height:1.65;color:var(--fg)}
-.de-actions{display:flex;gap:10px;margin-top:16px}
-.de-actions button{padding:7px 16px;border-radius:6px;border:1px solid var(--line);
-  background:var(--field);color:var(--fg);font:inherit;font-size:13px;cursor:pointer}
-.de-yes{border-color:var(--accent, #3b6fd4);background:var(--accent, #3b6fd4);color:#fff}
-.de-actions button:active{transform:translateY(1px)}
