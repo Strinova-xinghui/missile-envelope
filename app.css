@@ -527,6 +527,11 @@ CSSEOF && wc -l .tmp_css2.txt
 /* 三块机动图的宿主高度（与两张平面图同一量级，避免大幅空白） */
 #man1host,#man2host{min-height:380px}
 #man3host{min-height:460px}
+/* 图1 截线滑块（2026-12-06）：放在 X 轴下方，与图上那条竖线是同一个值。 */
+.man-cut{display:flex;align-items:center;gap:10px;margin:8px 2px 0;font-size:12px;color:var(--dim)}
+.man-cut label{white-space:nowrap}
+.man-cut input[type=range]{flex:1;min-width:120px;accent-color:var(--accent, #3b6fd4)}
+.man-cut output{font-variant-numeric:tabular-nums;min-width:86px;text-align:right;color:var(--fg)}
 /* 只读档位（lite）的一句话说明条：由 app.js 在 `data-mode="lite"` 时插入展示区标题之下。
    配色一律取 CSS 变量，与后端条同一套观感（不新增色值）。 */
 .lite-notice{margin:0 0 14px;padding:9px 12px;border:1px solid var(--line);border-left:3px solid var(--accent, var(--line));

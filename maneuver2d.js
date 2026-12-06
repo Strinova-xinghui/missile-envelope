@@ -1,4 +1,8 @@
-/* 机动性能页的客户端 SVG 渲染器：图1 机动过载包线、图2 动压与（真空速, 马赫数）。
+/* 机动性能页的客户端 SVG 渲染器：图1 机动过载包线（带可拖动的竖直截线）、图2 截线动压对应的（真空速, 马赫数）。
+ *
+ * 2026-12-06 用户口径：图1 用**一条竖直截线**代表指定动压（可点选、可拖动，X 轴下方另有滑块），
+ * 与每条包线的交点就地标出入；图2 只画**这一条截线动压**的分解曲线（以前是 6 层等高线，
+ * 与图1 的截线对不上号，已替换）。
  *
  * 写法与工具口径照 figs2d.js：同一套 —— 零第三方、无模块系统、挂一个全局、
  * 只摆几何、重画先清空。
@@ -47,9 +51,8 @@
   M.VIEW = { w: 880, h: 432, pad: { l: 64, r: 132, t: 26, b: 54 } };
   M.QVIEW = { w: 760, h: 388, pad: { l: 58, r: 16, t: 28, b: 54 }, gap: 62 };
 
-  /* 图2 画几层动压、高度上取多密：表本身 250 m 一档，这里取 200 m
+  /* 图2 的高度采样：表本身 250 m 一档，这里取 200 m
      （细一档曲线更平顺；ρ 与声速仍是表上的线性插值，不外推）。 */
-  M.QLAYERS = 6;
   M.QLAYER_STEP_M = 200;
 
   M.NS = 'http://www.w3.org/2000/svg';
@@ -277,6 +280,76 @@
     return pts[pts.length - 1][1];
   };
 
+  /* 动压网格（q_kpa）→ 数字数组，只留有限正数。 */
+  function qsOf(d) {
+    return ((d && d.q_kpa) || []).map(function (q) { return +q; })
+                                .filter(function (q) { return isFinite(q) && q > 0; });
+  }
+  M.qsOf = qsOf;
+
+  /* ── 图1 的竖直截线 ────────────────────────────────────────────────────────
+   * 用户 2026-12-06 口径：截线代表"一个动压值"，与每条包线相交并标出 n；
+   * 图2 只画这一个动压的 v(h)/M(h)。值只有一份（M.qCut.value），
+   * 图1 的线、X 轴下方的滑块、图2 的曲线都读它。
+   * 交互：点击画区任意位置即定位；按住拖动即可连续改；滑块同值双向同步。
+   */
+  M.qCut = { value: null, lo: null, hi: null };
+
+  /* 设定截线动压：夹到 q 网格端点之间；变了就通知壳（滑块由 onQChange 联动）。 */
+  M.setQCut = function (q, data) {
+    var qs = qsOf(data);
+    if (qs.length) { M.qCut.lo = qs[0]; M.qCut.hi = qs[qs.length - 1]; }
+    var v = +q;
+    if (!isFinite(v)) { v = (M.qCut.value === null) ? M.qCut.lo : M.qCut.value; }
+    if (M.qCut.lo !== null && M.qCut.lo !== undefined && v < M.qCut.lo) { v = M.qCut.lo; }
+    if (M.qCut.hi !== null && M.qCut.hi !== undefined && v > M.qCut.hi) { v = M.qCut.hi; }
+    var changed = (M.qCut.value !== v);
+    M.qCut.value = v;
+    if (changed && typeof M.onQChange === 'function') { M.onQChange(v); }
+    return v;
+  };
+
+  /* 当前截线值；第一次进来时用参考工况（左栏高度+速度）的 q，没有就取网格中点。 */
+  M.qCutValue = function (data) {
+    var qs = qsOf(data);
+    if (M.qCut.value !== null) { return M.setQCut(M.qCut.value, data); }
+    var ref = num(data && data.reference && data.reference.q_kpa);
+    var v = (ref !== null) ? ref : (qs.length ? qs[Math.floor(qs.length / 2)] : 0);
+    return M.setQCut(v, data);
+  };
+
+  /* 截线与每条包线的交点（纯计算，node 探针直接验）：按 n 从大到小。 */
+  M.cutPoints = function (model, q) {
+    var out = [];
+    ((model && model.series) || []).forEach(function (s) {
+      var y = M.interpY(s.dry, q);
+      if (y === null || !isFinite(y)) { return; }
+      out.push({ key: s.key, label: s.label, color: s.color,
+                 is_base: !!s.is_base, n: +y, q: +q });
+    });
+    out.sort(function (a, b) { return b.n - a.n; });
+    return out;
+  };
+
+  /* 一个动压值 → 沿高度的一条 v(h)（km/h）与 M(h) 折线（图2 只画这一条）。 */
+  M.qCurve = function (data, qKpa, step) {
+    var table = M.atmo(data);
+    var out = { pts: [], mach: [] };
+    var qPa = +qKpa * 1000.0;
+    if (!(qPa > 0) || table.length < 2) { return out; }
+    var h0 = table[0][0], h1 = table[table.length - 1][0];
+    var st = step || M.QLAYER_STEP_M, hh;
+    for (hh = h0; hh <= h1 + 1e-9; hh += st) {
+      var rho = M.interpCol(table, hh, 1);
+      var sound = M.interpCol(table, hh, 2);
+      if (!(rho > 0)) { continue; }
+      var v = Math.sqrt(2 * qPa / rho);
+      out.pts.push([hh / 1000, v * 3.6]);
+      out.mach.push([hh / 1000, (sound > 0) ? v / sound : null]);
+    }
+    return out;
+  };
+
   /* 图1 的模型：每条曲线 = [q_kPa, n_G] 的折线，逐点来自记录，不做任何插值补齐。 */
   M.envelopeModel = function (data, keys, baseKey) {
     var d = data || {};
@@ -357,62 +430,30 @@
     return table[n - 1][col];
   };
 
-  /* 从 q 网格里均匀挑若干层，首尾必含、下标严格递增。 */
-  M.pickLayers = function (qs, count) {
-    var n = (qs || []).length, want = Math.max(2, count || M.QLAYERS), idx = [], i, k;
-    if (!n) { return idx; }
-    if (n <= want) {
-      for (i = 0; i < n; i++) { idx.push(i); }
-      return idx;
-    }
-    for (i = 0; i < want; i++) {
-      k = Math.round(i * (n - 1) / (want - 1));
-      if (idx[idx.length - 1] !== k) { idx.push(k); }
-    }
-    return idx;
-  };
-
-  /* 图2 的模型：每条动压层一条 h → v 与 h → M 的折线。 */
+  /* 图2 的模型：只有**一条**截线动压的曲线（用户 2026-12-06 口径：不再是 6 层等高线）。
+     坐标轴按 q 网格的最大值算，这样拖动截线时轴不跳。 */
   M.qAxisModel = function (data) {
     var d = data || {};
     var st = M.styleOf(d);
     var table = M.atmo(d);
     if (table.length < 2) {
-      return { error: '数据里没有大气表（atmosphere 少于两行）', layers: [], style: st };
+      return { error: '数据里没有大气表（atmosphere 少于两行）', style: st };
     }
-    var qs = ((d.q_kpa) || []).map(function (q) { return +q; })
-                              .filter(function (q) { return isFinite(q) && q > 0; });
+    var qs = qsOf(d);
     if (!qs.length) {
-      return { error: '数据里没有动压网格（q_kpa 为空）', layers: [], style: st };
+      return { error: '数据里没有动压网格（q_kpa 为空）', style: st };
     }
-    var picks = M.pickLayers(qs, M.QLAYERS);
     var h0 = table[0][0], h1 = table[table.length - 1][0];
     if (!(h1 > h0)) {
-      return { error: '大气表的高度不递增（画不出高度轴）', layers: [], style: st };
+      return { error: '大气表的高度不递增（画不出高度轴）', style: st };
     }
-    var step = M.QLAYER_STEP_M;
-    var ascents = [], hh;
-    for (hh = h0; hh <= h1 + 1e-9; hh += step) { ascents.push(hh); }
+    var hi = M.qCurve(d, qs[qs.length - 1], M.QLAYER_STEP_M);
     var vmax = 0, mmax = 0;
-    var layers = picks.map(function (i, k) {
-      var qKpa = qs[i], qPa = qKpa * 1000.0;
-      var pts = [], machs = [];
-      ascents.forEach(function (alt) {
-        var rho = M.interpCol(table, alt, 1);
-        var sound = M.interpCol(table, alt, 2);
-        if (!(rho > 0) || !(qPa > 0)) { return; }
-        var v = Math.sqrt(2 * qPa / rho);
-        pts.push([alt / 1000, v * 3.6]);
-        machs.push([alt / 1000, (sound > 0) ? v / sound : null]);
-        if (v * 3.6 > vmax) { vmax = v * 3.6; }
-        if (sound > 0 && v / sound > mmax) { mmax = v / sound; }
-      });
-      return {
-        q_kpa: qKpa,
-        color: M.shade(st.point_color, (picks.length > 1) ? k / (picks.length - 1) : 0),
-        pts: pts, mach: machs
-      };
-    });
+    hi.pts.forEach(function (p) { if (p[1] > vmax) { vmax = p[1]; } });
+    hi.mach.forEach(function (p) { if (p[1] !== null && p[1] > mmax) { mmax = p[1]; } });
+    if (!(vmax > 0)) {
+      return { error: '动压网格解不出速度（大气表异常）', style: st };
+    }
     var ref = d.reference || {};
     var refAlt = num(ref.alt_m), refSpeed = num(ref.speed_ms), refMach = num(ref.mach);
     if (refMach === null && refSpeed !== null) {
@@ -420,7 +461,7 @@
       refMach = (snd > 0) ? refSpeed / snd : null;
     }
     return {
-      error: null, style: st, layers: layers,
+      error: null, style: st, qs: qs,
       ylim: [h0 / 1000, h1 / 1000],
       xlim_speed: [0, vmax * 1.03],
       xlim_mach: [0, mmax * 1.06],
@@ -573,6 +614,53 @@
     return box;
   }
 
+  /* 截线的指针交互（绑在宿主 div 上：重画只换 SVG，不动宿主，所以拖动不会断）。
+     点击画区任意位置即定位；按住拖动连续改；指针事件缺省（老浏览器）就只保留滑块。 */
+  function bindCut(host, svg, rect, axis, data) {
+    M._cutCtx = { host: host, svg: svg, rect: rect, axis: axis, data: data, drag: false };
+    if (host.__m2dCut) { return; }
+    host.__m2dCut = true;
+    host.style.cursor = 'ew-resize';
+    host.style.touchAction = 'none';
+
+    function qAt(ev) {
+      var c = M._cutCtx;
+      if (!c || !c.svg) { return null; }
+      var box = c.svg.getBoundingClientRect();
+      if (!(box.width > 0)) { return null; }
+      var k = M.VIEW.w / box.width;
+      var vx = (ev.clientX - box.left) * k;
+      var vy = (ev.clientY - box.top) * k;
+      if (vx < c.rect.x - 8 || vx > c.rect.x + c.rect.w + 8) { return null; }
+      if (vy < c.rect.y - 12 || vy > c.rect.y + c.rect.h + 8) { return null; }
+      var x = clamp(vx, c.rect.x, c.rect.x + c.rect.w);
+      var xl = c.axis.xlim;
+      return xl[0] + (x - c.rect.x) / c.rect.w * (xl[1] - xl[0]);
+    }
+    function down(ev) {
+      var q = qAt(ev);
+      if (q === null) { return; }
+      M._cutCtx.drag = true;
+      if (host.setPointerCapture) { try { host.setPointerCapture(ev.pointerId); } catch (e) { void e; } }
+      if (ev.preventDefault) { ev.preventDefault(); }
+      M.setQCut(q, M._cutCtx.data);
+    }
+    function move(ev) {
+      if (!M._cutCtx || !M._cutCtx.drag) { return; }
+      var q = qAt(ev);
+      if (q !== null) { M.setQCut(q, M._cutCtx.data); }
+    }
+    function up(ev) {
+      if (!M._cutCtx) { return; }
+      M._cutCtx.drag = false;
+      if (host.releasePointerCapture) { try { host.releasePointerCapture(ev.pointerId); } catch (e) { void e; } }
+    }
+    host.addEventListener('pointerdown', down);
+    host.addEventListener('pointermove', move);
+    host.addEventListener('pointerup', up);
+    host.addEventListener('pointercancel', up);
+  }
+
   /* 图1：机动过载包线。横 q [kPa]、纵 n_max [G]，每枚弹两条曲线 + 中间的质量阴影带。 */
   M.renderEnvelope = function (host, data, keys, baseKey) {
     if (!host || typeof document === 'undefined') { throw new Error('renderEnvelope 需要 DOM 宿主'); }
@@ -651,13 +739,103 @@
     /* 标签排布：在右侧预留区里按 y 顺序排，引线从曲线端点指过去。 */
     placeEnvelopeTags(svg, rect, st, tagItems);
 
+    /* ── 竖直截线（2026-12-06 用户口径）─────────────────────────────────
+     * 一条竖线代表选定的动压 q（默认取参考工况）；与每条可见包线的交点就地标出 n。
+     * 交互：点击画区定位、按住拖动连续改；X 轴下方的滑块与它同值双向同步。
+     * 重画不打断拖动：指针事件绑在宿主 div 上，坐标从 svg 的显示矩形反算。 */
+    var qc = M.qCutValue(data);
+    var gCut = el(svg, 'g', { 'class': 'm2d-cut' });
+    var cutLine = el(gCut, 'line', { y1: rect.y, y2: rect.y + rect.h,
+                                     stroke: st.point_color, 'stroke-width': 1.6 });
+    var cutGrip = el(gCut, 'path', { fill: st.point_color });
+    var cutTag = el(gCut, 'text', { 'font-size': 9.5, 'font-weight': 'bold',
+                                    fill: st.point_color });
+    var cutMarks = model.series.map(function (s) {
+      var g = el(gCut, 'g', { 'class': 'm2d-cut-mark', 'data-key': s.key });
+      el(g, 'title', {}, s.label + '：截线动压处的 n_max');
+      return {
+        s: s,
+        dot: el(g, 'circle', { r: 2.8, fill: s.color }),
+        lead: el(g, 'line', { stroke: s.color, 'stroke-width': 0.7,
+                              'stroke-opacity': 0.7 }),
+        txt: el(g, 'text', { 'font-size': 8.5, fill: s.color,
+                             'font-weight': s.is_base ? 'bold' : 'normal' })
+      };
+    });
+
+    function applyCut(q) {
+      var px = M.project(rect, axis, q, axis.ylim[0]).x;
+      cutLine.setAttribute('x1', px);
+      cutLine.setAttribute('x2', px);
+      var top = rect.y + 10;
+      cutGrip.setAttribute('d', 'M' + (px - 5).toFixed(2) + ' ' + (top - 8).toFixed(2) +
+                                'L' + (px + 5).toFixed(2) + ' ' + (top - 8).toFixed(2) +
+                                'L' + px.toFixed(2) + ' ' + (top - 2).toFixed(2) + 'Z');
+      var flip = px > rect.x + rect.w - 96;
+      cutTag.setAttribute('x', px + (flip ? -7 : 7));
+      cutTag.setAttribute('y', rect.y + 25);
+      cutTag.setAttribute('text-anchor', flip ? 'end' : 'start');
+      cutTag.textContent = '截线 q=' + M.fmt(q, 0.1) + ' kPa';
+
+      var pts = M.cutPoints({ series: model.series }, q).map(function (p) {
+        return { p: p, y: M.project(rect, axis, q, p.n).y };
+      });
+      var cols = { right: [], left: [] };
+      pts.slice().sort(function (a, b) { return a.y - b.y; })
+         .forEach(function (it, i) { cols[i % 2 ? 'left' : 'right'].push(it); });
+      ['right', 'left'].forEach(function (side) {
+        var items = cols[side], cursor = rect.y + 4;
+        items.forEach(function (it) {
+          it.ly = Math.max(it.y, cursor);
+          cursor = it.ly + 11.5;
+        });
+        var over = (items.length ? items[items.length - 1].ly : 0) - (rect.y + rect.h - 4);
+        if (over > 0) { items.forEach(function (it) { it.ly -= over; }); }
+        if (items.length && items[0].ly < rect.y + 4) {
+          var d0 = rect.y + 4 - items[0].ly;
+          items.forEach(function (it) { it.ly += d0; });
+        }
+      });
+      var byKey = {};
+      pts.forEach(function (it) { byKey[it.p.key] = it; });
+      cutMarks.forEach(function (m) {
+        var it = byKey[m.s.key];
+        if (!it) {
+          m.dot.setAttribute('r', 0);
+          m.lead.setAttribute('x1', 0); m.lead.setAttribute('x2', 0);
+          m.txt.textContent = '';
+          return;
+        }
+        m.dot.setAttribute('r', 2.8);
+        m.dot.setAttribute('cx', px);
+        m.dot.setAttribute('cy', it.y);
+        var right = cols.right.indexOf(it) >= 0;
+        var txt = m.s.label + ' ' + M.fmt(it.p.n, 0.1);
+        var tx = px + (right ? 9 : -9);
+        if (right && tx + 5.0 * txt.length > rect.x + rect.w - 2) {
+          tx = px - 9;
+          right = false;
+        }
+        m.txt.setAttribute('x', tx);
+        m.txt.setAttribute('y', it.ly + 3);
+        m.txt.setAttribute('text-anchor', right ? 'start' : 'end');
+        m.txt.textContent = txt;
+        m.lead.setAttribute('x1', px); m.lead.setAttribute('y1', it.y);
+        m.lead.setAttribute('x2', px + (right ? 5 : -5)); m.lead.setAttribute('y2', it.ly);
+      });
+    }
+    M._envApply = applyCut;
+    applyCut(qc);
+    bindCut(host, svg, rect, axis, data);
+
     axisTitles(svg, rect, st, { xTitle: '动压 q [kPa]', yTitle: '最大可用过载 n_max [G]' });
 
     legend(host, model.series.map(function (s) {
       return { color: s.color, label: s.label, note: s.note };
     }));
     style(html(host, 'p', 'm2d-foot',
-               model.mass_text + '；三角 = 气动上限与指令上限相等的动压，圆点 = 参考动压处的值。'),
+               model.mass_text + '；竖直截线 = 选定动压（点击画区定位、拖动或滑杆调整），'
+               + '交点旁的数字 = 该动压下的 n_max；圆点 = 参考动压处的值。'),
           { margin: '6px 0 0', fontSize: '11px', lineHeight: '1.5', opacity: '0.78' });
     return model;
   };
@@ -709,7 +887,9 @@
     });
   }
 
-  /* 图2：动压对应的（真空速, 马赫数）。左块 v [km/h]、右块 M，纵轴高度 [km]。 */
+  /* 图2：截线动压对应的（真空速, 马赫数）。左块 v [km/h]、右块 M，纵轴高度 [km]。
+   * 2026-12-06 用户口径：只画图1 截线那一个动压（不再画 6 层等高线）；
+   * 拖动截线时这里只换曲线，不重建坐标轴（轴按 q 网格最大值定，避免拖动时跳动）。 */
   M.renderQAxis = function (host, data, keys, baseKey) {     // keys / baseKey 收下不用（见文件头）
     if (!host || typeof document === 'undefined') { throw new Error('renderQAxis 需要 DOM 宿主'); }
     clear(host);
@@ -721,59 +901,27 @@
 
     var yaxis = M.axisOf(model.xlim_speed, model.ylim);
     var maxis = M.axisOf(model.xlim_mach, model.ylim);
-    /*
-     * ⚠ 2026-11-25 用户口径：**图2 不加缩放**。
-     * 这张图的两块是（高度, 真空速）与（高度, 马赫）的**对照图**：每个值都要能一眼读出来，
-     * 放大只会把刻度裁掉、反而读不出数。图1 的缩放保留（密集区在低动压小角落，确实需要放大）。
-     */
-
-    /* 左块：真空速。 */
     var aL = { xlim: yaxis.xlim, ylim: yaxis.ylim, x_major: yaxis.x_major,
                x_minor: yaxis.x_minor, x_ticks: yaxis.x_ticks,
                y_major: yaxis.y_major, y_minor: yaxis.y_minor, y_ticks: yaxis.y_ticks };
     frame(svg, panes[0], aL, st, { yLabels: true });
-    /* 右块：马赫数（纵轴刻度不重复标）。 */
     var aR = { xlim: maxis.xlim, ylim: maxis.ylim, x_major: maxis.x_major,
                x_minor: maxis.x_minor, x_ticks: maxis.x_ticks,
                y_major: maxis.y_major, y_minor: maxis.y_minor, y_ticks: maxis.y_ticks };
     frame(svg, panes[1], aR, st, { yLabels: false });
 
-    var projL = null;      // 图2 不缩放 ⇒ polyD 走默认投影
-    var projR = null;
-
-    /* 模型里的点是 [高度, 值]（照 atmosphere 表的列序），而轴是「横 = 值、纵 = 高度」，
-       所以落笔前要换一次序 —— 不换就会把高度当速度画到框外去。 */
+    /* 模型里的点是 [高度, 值]，轴是「横 = 值、纵 = 高度」，落笔前换一次序。 */
     function toXY(pts) {
       return pts.map(function (p) { return [p[1], p[0]]; });
     }
 
-    model.layers.forEach(function (L) {
-      var gL = el(svg, 'g', { 'class': 'm2d-layer', 'data-q': L.q_kpa });
-      el(gL, 'title', {}, 'q=' + M.fmt(L.q_kpa, 0.1) + ' kPa');
-      var pL = L.pts.filter(function (p) { return isFinite(p[1]); });
-      if (pL.length >= 2) {
-        el(gL, 'path', { d: polyD(toXY(pL), aL, panes[0], projL), fill: 'none',
-                         stroke: L.color, 'stroke-width': 1.6 });
-      }
-      var pR = L.mach.filter(function (p) { return isFinite(p[1]); });
-      if (pR.length >= 2) {
-        el(gL, 'path', { d: polyD(toXY(pR), aR, panes[1], projR), fill: 'none',
-                         stroke: L.color, 'stroke-width': 1.6 });
-      }
-      /* 曲线顶端的 q 值（高度最高处，标签朝右让一点、贴边就反过来）。 */
-      if (pL.length) {
-        var eL = M.project(panes[0], aL, pL[pL.length - 1][1], pL[pL.length - 1][0]);
-        var flipL = eL.x > panes[0].x + panes[0].w - 26;
-        el(gL, 'text', { x: eL.x + (flipL ? -4 : 4), y: eL.y - 2,
-                         'text-anchor': flipL ? 'end' : 'start', fill: L.color,
-                         'font-size': 8.5, 'class': 'm2d-qlbl' },
-           M.fmt(L.q_kpa, 0.1));
-      }
-    });
+    var gCur = el(svg, 'g', { 'class': 'm2d-qcut-curve' });
+    var pathL = el(gCur, 'path', { fill: 'none', stroke: st.point_color, 'stroke-width': 2.4 });
+    var pathR = el(gCur, 'path', { fill: 'none', stroke: st.point_color, 'stroke-width': 2.4 });
+    var lblL = el(gCur, 'text', { 'font-size': 9, 'font-weight': 'bold', fill: st.point_color });
+    var lblR = el(gCur, 'text', { 'font-size': 9, 'font-weight': 'bold', fill: st.point_color });
 
-    /* 参考工况点：左块给（速度, 高度）、右块给（马赫, 高度）。
-       字不写在点上 —— 标记点落在曲线密集处时，任何一侧的文字都会压线；
-       数值写进下面那行说明，图上只留两个空心环（形状本身就是标注）。 */
+    /* 参考工况点：与以前相同的两个空心环（形状本身就是标注）。 */
     if (model.ref && model.ref.alt_km !== null) {
       var gRef = el(svg, 'g', { 'class': 'm2d-ref' });
       if (model.ref.speed_kmh !== null) {
@@ -790,12 +938,45 @@
       }
     }
 
+    /* 图例只有一条（截图线），文字要随拖动更新，所以自己建、留个引用。 */
+    var legBox = html(host, 'div', 'm2d-legend', null);
+    style(legBox, { display: 'flex', flexWrap: 'wrap', gap: '4px 14px', marginTop: '8px',
+                    fontSize: '11.5px', lineHeight: '1.45' });
+    var legRow = html(legBox, 'div', 'm2d-key', null);
+    style(legRow, { display: 'inline-flex', alignItems: 'center', gap: '5px' });
+    var legSw = html(legRow, 'i', 'm2d-sw', null);
+    style(legSw, { display: 'inline-block', width: '15px', height: '3px', flex: 'none',
+                   borderRadius: '2px', background: st.point_color });
+    var legTxt = html(legRow, 'span', 'm2d-nm', '截线动压');
+
+    /* 给定动压 → 两条曲线 + 末端 q 标签（拖动时就地更新，不重画整张图）。 */
+    function applyQ(q) {
+      var cur = M.qCurve(data, q, M.QLAYER_STEP_M);
+      var pL = cur.pts.filter(function (p) { return isFinite(p[1]); });
+      var pR = cur.mach.filter(function (p) { return p[1] !== null && isFinite(p[1]); });
+      pathL.setAttribute('d', pL.length >= 2 ? polyD(toXY(pL), aL, panes[0]) : '');
+      pathR.setAttribute('d', pR.length >= 2 ? polyD(toXY(pR), aR, panes[1]) : '');
+
+      function tag(node, pane, ax, pts) {
+        if (!pts.length) { node.textContent = ''; return; }
+        var e = pts[pts.length - 1];
+        var pe = M.project(pane, ax, e[1], e[0]);
+        var flip = pe.x > pane.x + pane.w - 30;
+        node.setAttribute('x', pe.x + (flip ? -5 : 5));
+        node.setAttribute('y', pe.y - 3);
+        node.setAttribute('text-anchor', flip ? 'end' : 'start');
+        node.textContent = M.fmt(q, 0.1) + ' kPa';
+      }
+      tag(lblL, panes[0], aL, pL);
+      tag(lblR, panes[1], aR, pR);
+      legTxt.textContent = 'q = ' + M.fmt(q, 0.1) + ' kPa（与图1 截线同一条）';
+    }
+    M._qaxApply = applyQ;
+    applyQ(M.qCutValue(data));
+
     axisTitles(svg, panes[0], st, { xTitle: '真空速 v [km/h]', yTitle: '高度 h [km]' });
     axisTitles(svg, panes[1], st, { xTitle: '马赫数 M' });
 
-    legend(host, model.layers.map(function (L) {
-      return { color: L.color, label: 'q = ' + M.fmt(L.q_kpa, 0.1) + ' kPa' };
-    }));
     var refText = '';
     if (model.ref && model.ref.alt_km !== null) {
       refText = '空心环 = 参考工况 ' + M.fmt(model.ref.alt_km, 1) + ' km';
@@ -804,8 +985,8 @@
       refText += '。';
     }
     style(html(host, 'p', 'm2d-foot',
-               '同一组 (高度, 速度) 的两种标注：v(h) = sqrt(2q/ρ(h))，M(h) = v(h)/a(h)；'
-               + 'ρ 与 a 取大气表的线性插值。' + refText),
+               '本图只画图1 截线那一个动压：v(h) = sqrt(2q/ρ(h))，M(h) = v(h)/a(h)；'
+               + 'ρ 与 a 取大气表的线性插值。拖动图1 的截线或下面的滑块，这里跟着换。' + refText),
           { margin: '6px 0 0', fontSize: '11px', lineHeight: '1.5', opacity: '0.78' });
     return model;
   };

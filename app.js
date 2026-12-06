@@ -757,6 +757,25 @@ function manSyncEnv() {
   if (t2) { setText(t2, manEnvText()); }
 }
 
+/* 图1 截线滑块（2026-12-06）：与图上的竖线同值双向同步。
+   图2 只画截线那一个动压，所以拖动时只就地换曲线（maneuver2d.js 的 _envApply/_qaxApply），
+   不整页重画 —— 拖动才跟手。 */
+function manSyncCut() {
+  var M2 = window.MANEUVER2D;
+  var d = manData();
+  var inp = $("#man1qcut"), out = $("#man1qval");
+  if (!M2 || !d || !inp) { return; }
+  var qs = (d.q_kpa || []).map(function (q) { return +q; })
+                          .filter(function (q) { return isFinite(q) && q > 0; });
+  if (!qs.length) { return; }
+  var q = (typeof M2.qCutValue === "function") ? M2.qCutValue(d) : qs[0];
+  inp.min = String(qs[0]);
+  inp.max = String(qs[qs.length - 1]);
+  inp.step = "0.5";
+  inp.value = String(q);
+  if (out) { setText(out, q.toFixed(1) + " kPa"); }
+}
+
 function manNote(ul, lines) {
   if (!ul) { return; }
   ul.textContent = "";
@@ -841,6 +860,7 @@ function manRender() {
       manState("man2state", "已渲染");
     } else { bad.push("maneuver2d.js 没加载（图2 画不出来）"); }
   } catch (e) { bad.push("图2：" + ((e && e.message) || e)); }
+  manSyncCut();
   try {
     if (M3 && typeof M3.render === "function") {
       M3.render($("#man3host"), d, keys, baseKey, manLaunchAlt(), manLaunchSpeed());
@@ -1103,6 +1123,23 @@ function pageBoot() {
   //   起因是误触：滚轮绑在整块卡片上，想滚页面时指针一进图区就被吃掉。
   //   图2 本来就缩放，现在两张一致；`maneuver2d.js` 里那四个出口也一并删了。
   //   图3（沙盒）保留缩放，但**只在框线内**响应 —— 判定在 `maneuver3d.js` 的 `insidePlot()`。
+  // 图1 截线的滑杆与回调（2026-12-06）：滑杆 → setQCut → 两张图就地更新；拖动竖线则反过来同步滑杆。
+  if ($("#man1qcut")) {
+    $("#man1qcut").oninput = function () {
+      var M2 = window.MANEUVER2D, d = manData();
+      if (M2 && d && typeof M2.setQCut === "function") { M2.setQCut(+this.value, d); }
+    };
+  }
+  var M2cut = window.MANEUVER2D;
+  if (M2cut && !M2cut.onQChange) {
+    M2cut.onQChange = function (q) {
+      var inp = $("#man1qcut"), out = $("#man1qval");
+      if (inp && +inp.value !== q) { inp.value = String(q); }
+      if (out) { setText(out, q.toFixed(1) + " kPa"); }
+      if (typeof M2cut._envApply === "function") { M2cut._envApply(q); }
+      if (typeof M2cut._qaxApply === "function") { M2cut._qaxApply(q); }
+    };
+  }
   manSyncEnv();
   manRender();
   figToolsBoot();
