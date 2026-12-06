@@ -1,0 +1,422 @@
+[
+ {
+  "key": "AIM-120A/B",
+  "native": "us_aim_120a",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 46.85,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "AIM-120B",
+  "native": "us_aim_120b",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 46.85,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "AIM-120C-5",
+  "native": "us_aim_120c_5",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 44.91,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "AIM-120C-7",
+  "native": "us_aim_120c_7",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 44.91,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "AIM-120D",
+  "native": "us_aim_120d",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 45.03,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "MICA-EM",
+  "native": "fr_mica_em",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 46.44,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "AAM-4",
+  "native": "jp_aam4",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 46.84,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "PL-12",
+  "native": "cn_pl12",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 45.19,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "PL-12A",
+  "native": "cn_pl12a",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 43.23,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "SD-10A",
+  "native": "cn_sd10a",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 45.19,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "R-77/RVV-AE",
+  "native": "su_r_77",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 46.93,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "R-77-1/RVV-SD",
+  "native": "su_r_77_1",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 42.75,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "RVV-AE",
+  "native": "su_rvv_ae",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 46.93,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "RVV-SD",
+  "native": "su_rvv_sd",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 42.75,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "Derby",
+  "native": "il_derby",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 47.25,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "R-Darter",
+  "native": "r_darter",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 47.56,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "RB99",
+  "native": "swd_rb99",
+  "seeker": "ARH",
+  "ok": true,
+  "hit": true,
+  "t_hit": 46.85,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "AIM-9L Sidewinder",
+  "native": "us_aim9l_sidewinder",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "AIM-9M Sidewinder",
+  "native": "us_aim9m_sidewinder",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "AIM-9P Sidewinder",
+  "native": "us_aim9p_sidewinder",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "AIM-4D Falcon",
+  "native": "us_aim4d_falcon",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "AIM-4G Falcon",
+  "native": "us_aim4g_falcon",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "R-550 Magic 2",
+  "native": "fr_r_550_magic_2",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "AAM-3",
+  "native": "jp_aam3",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "PL-8B",
+  "native": "cn_pl8b",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "TY-90",
+  "native": "cn_ty_90",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "R-60",
+  "native": "su_r_60",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "R-60M",
+  "native": "su_r_60m",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "R-27T",
+  "native": "su_r_27t",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "R-27ET",
+  "native": "su_r_27et",
+  "seeker": "IR",
+  "ok": true,
+  "hit": true,
+  "t_hit": 48.61,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "R-27R",
+  "native": "su_r_27r",
+  "seeker": "IR",
+  "ok": false,
+  "hit": false,
+  "t_hit": null,
+  "backend": "",
+  "error": "ValueError: Unsupported missile su_r_27r in 2.59.0.28; avail"
+ },
+ {
+  "key": "R-27ER",
+  "native": "su_r_27er",
+  "seeker": "IR",
+  "ok": false,
+  "hit": false,
+  "t_hit": null,
+  "backend": "",
+  "error": "ValueError: Unsupported missile su_r_27er in 2.59.0.28; avai"
+ },
+ {
+  "key": "R-24R",
+  "native": "su_r_24r",
+  "seeker": "IR",
+  "ok": false,
+  "hit": false,
+  "t_hit": null,
+  "backend": "",
+  "error": "ValueError: Unsupported missile su_r_24r in 2.59.0.28; avail"
+ },
+ {
+  "key": "R-3S",
+  "native": "su_r_3s",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "Python 3",
+  "native": "il_pyton_3",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "Python 4",
+  "native": "il_pyton_4",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "Shafrir 2",
+  "native": "il_shafrir_2",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "Red Top",
+  "native": "uk_redtop",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "Firestreak",
+  "native": "uk_firestreak",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "RB24",
+  "native": "swd_rb24",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "RB74",
+  "native": "swd_rb74",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ },
+ {
+  "key": "MAA-1 Piranha",
+  "native": "br_maa_1",
+  "seeker": "IR",
+  "ok": true,
+  "hit": false,
+  "t_hit": null,
+  "backend": "compiled-c",
+  "error": ""
+ }
+]

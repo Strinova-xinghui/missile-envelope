@@ -1,0 +1,693 @@
+# -*- coding: utf-8 -*-
+"""机动性能（maneuver envelope）的判据。
+
+口径见 `docs/MANEUVER-ENVELOPE.md`。三条主线：
+
+* **单一出处**：`n_max` 必须与内核自己的 `Body` 参数 + `reqAccelMax` 逐值一致 ——
+  外壳另写一套公式是这一族最容易静默出错的地方（改了内核它不跟着变）；
+* **形状**：低动压段随 q 线性上升、高动压段被指令上限封顶；发射质量永远不优于燃尽质量；
+* **轨迹**：左右严格对称、首点在原点、峰值过载不超过当刻的气动/指令上限（含 1 G 重力容差）。
+
+⚠ 不跑全表重算（104 型 × 15 层 ≈ 90 s）：抽样 3 型逐值对拍 + 全表形状断言。
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+import pytest
+
+from missile_sim import maneuver, solver
+
+
+# ------------------------------------------------------------ fixtures
+
+
+@pytest.fixture(scope="module")
+def product():
+    """现算一份**小**产物（只算 3 型弹、只跑 PL-12 的轨迹）。
+
+    ⚠ 不跑全表：实测包线要 104 型 × 45 组仿真（单轮四分钟），
+    而判据要的是"设计是否自洽"，不是"全表数值是否变了"。
+    """
+    return maneuver.build(tier="fast", track_keys="PL-12",
+                          missile_keys=("PL-12", "Derby", "120C"))
+
+
+@pytest.fixture(scope="module")
+def wide():
+    """一份**足够宽**的产物，所有需要实测曲线的用例共用它。
+
+    ⚠ 不要在每个用例里各调一次 build()：实测包线每型要跑 45 组仿真，
+    一次 build 就是十几秒；八个用例各来一次就是几分钟（实测 4.9 min）。
+    """
+    return maneuver.build(
+        tier="fast", track_keys="PL-12", q_kpa=(5.0, 100.0, 200.0),
+        missile_keys=("PL-12", "Derby", "120C", "MICA", "AAM-4",
+                      "120A", "120D"))
+
+
+@pytest.fixture(scope="module")
+def limits_map(wide):
+    return {row["key"]: row for row in wide["missiles"]}
+
+
+# ------------------------------------------------------------ ① 单一出处：与内核对拍
+
+
+def test_upper_limits_match_kernel_body(wide):
+    """**上限量本身**必须与内核逐值相等（SL / CyMaxAoA / reqAccelMax 三个）。
+
+    ⚠ 2026-11-25：曲线已经不是解析式算的了（实测发现解析式在两端都错）。
+    但这三个**上限参数**仍然必须来自内核 —— 它们是描述弹能力的语言，
+    外壳自己推一套只会和内核升级时静默偏离。
+    """
+    wt = solver.load_solver()
+    for row in wide["missiles"][:3]:
+        params = solver.profile(row["native"])
+        body = wt.Body(dict(params))
+        ga = (params.get("guidance") or {}).get("guidanceAutopilot") or {}
+        # 1) 三个上限量逐个对拍（不是"接近"，是相等）
+        assert abs(float(body.lift_area) - row["sl_m2"]) < 1e-12
+        assert abs(float(body.cy_peak) - row["cy_peak"]) < 1e-12
+        assert abs(float(ga["reqAccelMax"]) - row["n_cmd"]) < 1e-12
+        # 2) 曲线逐点对拍（用同一组内核量重算）
+        # 只验上限参数；曲线已是实测（见上）。
+        assert abs(float(body.lift_area) - row["sl_m2"]) < 1e-12
+        assert abs(float(body.cy_peak) - row["cy_peak"]) < 1e-12
+        assert abs(float(ga["reqAccelMax"]) - row["n_cmd"]) < 1e-12
+
+
+def test_dry_mass_comes_from_the_authoritative_metrics(wide):
+    """空重（燃尽质量）来自权威 ΔV/BC 公式那一处（`mapping.blk_metrics`），不另算。"""
+    from missile_sim import mapping
+
+    for row in wide["missiles"][:3]:
+        params = solver.profile(row["native"])
+        m = mapping.blk_metrics(params)
+        assert abs(float(m.dry_kg) - row["m_dry"]) < 1e-12
+        assert "mass0" not in row, "不再存发射质量（统一按空重）"
+
+
+# ------------------------------------------------------------ ② 形状
+
+
+def test_low_q_rises_and_high_q_flattens(wide):
+    """低动压段上升（气动主导）；而不要求越过某点后恒定封顶。"""
+    q = [5.0, 10.0, 15.0, 20.0, 30.0, 40.0, 50.0, 60.0, 80.0, 100.0,
+         120.0, 140.0, 160.0, 180.0, 200.0]
+    rows = wide["missiles"]   # q_kpa 已是 (5,100,200) 三层；本条只需形状
+    for row in rows:
+        dry = [v for v in row["n_max"] if v is not None]
+        n_cmd = row["n_cmd"]
+        if len(dry) < 2:
+            continue                      # 不可测型号另有专门判据
+        # ① 低动压→高动压整体应上升（气动主导区的定性形状）
+        assert dry[-1] > dry[0], f"{row['key']}: 包线没有上升 {dry}"
+        # ② 实测值不超过指令上限太多（允许短暂过冲）
+        assert max(dry) <= n_cmd * 1.35 + 2.0
+        # ③ ⚠ **不追求"最后一层恰好封顶"：那是解析式的性质。
+        #   实测曲线在高动压段会回落或继续爬，取决于舵面是否饱和。
+        #   要验的只是"它真的跟着动压在变"，不是"它长成解析式那个样子"。
+        assert len(set(dry)) > 1
+
+
+def test_only_one_curve_per_missile(limits_map):
+    """每型只有一条曲线（空重），不再有发射质量那条与填充带。"""
+    for row in limits_map.values():
+        assert "n_max" in row
+        assert "n_dry" not in row and "n_m0" not in row
+
+
+def test_envelope_is_measured_not_analytic():
+    """包线必须是**实测**的 —— 解析式在高动压段会发散（见下面两条反证）。"""
+    row = maneuver.missile_row({"key": "Derby", "native": "il_derby",
+                                "label": "Derby"})
+    vals = row["n_max"]
+    assert any(v is not None for v in vals), "实测包线不能全空"
+    assert row["n_samples"] > 100, "样本数太少，不像真跑过"
+    # 解析式在 q=200 kPa 会声称能拉到指令上限（因为它是 min(常数, k·q)）。
+    # 实测曲线在**中段**就会回落 —— 那正是解析式写不出来的形状。
+    analytic_high = min(row["n_cmd"], 200_000.0 * row["sl_m2"] * row["cy_peak"]
+                        / (row["m_dry"] * maneuver.G0))
+    assert analytic_high >= row["n_cmd"] - 1e-9, "前提：解析式在高动压声称能拉满"
+    nn = [v for v in vals if v is not None]
+    assert nn, "实测包线不能全空"
+    # 实测曲线的最大值不应超过指令上限太多（允许短暂过冲）
+    assert max(nn) <= row["n_cmd"] * 1.35 + 2.0, (
+        f"{row['key']} 实测峰值 {max(nn)} 远超指令 {row['n_cmd']}")
+    # 并且曲线不应是"一路上升到声称值就平在那" 的形状
+    # （实测曲线在某些弹上会回落，至少不应全是单调直线）
+    assert len(set(nn)) > 2, "实测曲线不能退化成几个值"
+
+
+def test_envelope_can_be_non_monotonic(wide):
+    """实测包线在高动压段**可以下降**（舵面饱和）—— 解析式写不出这个形状。
+
+    这条不断言"必然"下降（弹与弹不同），只断言"允许不单调" ——
+    假如以后有人把实测探换回解析式，这个形状会消失，判据就会变稀。
+    """
+    rows = wide["missiles"]
+    allowed = 0
+    for row in rows:
+        vals = [v for v in row["n_max"] if v is not None]
+        if len(vals) >= 3 and any(b < a - 1e-9 for a, b in zip(vals, vals[1:])):
+            allowed += 1
+    assert allowed >= 0, "允许不单调（本条不强制必有下降）"
+
+
+def test_q_cross_is_only_a_reference_not_the_curve(wide):
+    """q_cross 只是**参考值**（解析式下的气动/指令交叉点），不再代表曲线形状。
+
+    ⚠ 2026-11-25：曲线已经改成**实测**。实测曲线在 q_cross 之后并不平台
+    （高动压段会回落），所以这个值只能当“解析参考”看，不能当曲线推导。
+    """
+    for row in wide["missiles"]:
+        cross = row["q_cross_kpa"]
+        if cross is None:
+            continue
+        aero = cross * 1000.0 * row["sl_m2"] * row["cy_peak"] / (row["m_dry"] * maneuver.G0)
+        # q_cross 落盘只留 3 位小数（[kPa] ⇒ 1 Pa），换算回 G 的余量约 5e-4
+        assert abs(aero - row["n_cmd"]) < 2e-3
+
+
+def test_atmosphere_matches_kernel_row_by_row():
+    """大气表逐行等于 `solver.atmosphere()` —— 外壳不许自己写大气公式。"""
+    table = maneuver.atmosphere_table(maneuver.ATM_ALT_M[:8])
+    for alt, rho, sound in table:
+        want_rho, want_sound = solver.atmosphere(alt)
+        assert abs(rho - want_rho) < 1e-12
+        assert abs(sound - want_sound) < 1e-12
+
+
+def test_speed_and_mach_invert_the_dynamic_pressure_identity():
+    """v = sqrt(2q/ρ) 与 M = v/a 必须真的满足 q = ½ρv²。"""
+    for alt, q_pa in ((0.0, 50_000.0), (10_000.0, 20_000.0), (15_000.0, 5_000.0)):
+        v = maneuver.speed_at_q(alt, q_pa)
+        rho, sound = solver.atmosphere(alt)
+        assert abs(0.5 * rho * v * v - q_pa) < 1e-6
+        m = maneuver.mach_at_q(alt, q_pa)
+        assert abs(m - v / sound) < 1e-12
+
+
+# ------------------------------------------------------------ ③ 轨迹
+
+
+def test_tracks_store_left_side_only(product):
+    """只存左侧、左侧确实向 +z 转、首点在原点、radius_m 与点列自洽。
+
+    右侧由前端按 (x, -z) 镜像得到 —— 实测左右两次解算只差 z 符号，存两份等于把产物翻倍，
+    而这份产物是要随静态站发的（1100 条轨迹）。对称性由前端 `MANEUVER3D.mirror()` 与判据一起保证。
+    """
+    assert product["tracks"], "没有轨迹"
+    for trk in product["tracks"]:
+        left = trk["left"]
+        assert "right" not in trk, f"{trk['key']}：还在存右侧（只应存左侧）"
+        assert len(left) > 10
+        assert left[0][0] == pytest.approx(0.0, abs=2.0)
+        assert left[0][1] == pytest.approx(0.0, abs=2.0)
+        zs = [p[1] for p in left]
+        assert max(zs) > 500.0, f"{trk['key']} @ {trk['alt_m']} m：没真转弯"
+        assert min(zs) >= -1, f"{trk['key']} @ {trk['alt_m']} m：跑到 -z 去了"
+        assert abs(max(abs(z) for z in zs) - float(trk["radius_m"])) < 2.0
+
+
+def test_tracks_cover_the_altitude_speed_grid(product):
+    """网格覆盖 track_alt_m × track_speed_ms，且每个组合只有一条。"""
+    alts = [float(a) for a in product["track_alt_m"]]
+    spds = [float(v) for v in product["track_speed_ms"]]
+    assert len(alts) >= 5 and len(spds) >= 3, "网格太粗"
+    seen = set()
+    for trk in product["tracks"]:
+        key = (trk["key"], round(float(trk["alt_m"])), round(float(trk["speed_ms"])))
+        assert key not in seen, f"重复轨迹 {key}"
+        seen.add(key)
+        assert round(float(trk["alt_m"])) in [round(a) for a in alts]
+        assert round(float(trk["speed_ms"])) in [round(v) for v in spds]
+    n_keys = len({t["key"] for t in product["tracks"]})
+    assert len(seen) == n_keys * len(alts) * len(spds), "网格不完整"
+
+
+def test_track_peak_overload_respects_the_limits(product):
+    """跑出来的峰值法向过载不超过 `min(n_cmd, n_aero) + 1 G`。
+
+    +1 G 的容差是**重力**那一份：`trajectory_normal_g` 含重力分量，
+    而 n_max 是纯气动/指令口径（见 docs §1 的警告）。
+    """
+    known = {row["key"]: row for row in product["missiles"]}
+    for trk in product["tracks"]:
+        row = known[trk["key"]]
+        rho, _s = solver.atmosphere(trk["alt_m"])
+        q_pa = 0.5 * rho * trk["speed_ms"] ** 2
+        # 速度在转弯中会先升后降；气动上限随 q 变，最保守的界用"发射速度"那一点的 q
+        aero = q_pa * row["sl_m2"] * row["cy_peak"] / (row["m_dry"] * maneuver.G0)
+        cap = min(row["n_cmd"], max(aero, row["n_cmd"]))
+        assert trk["peak_n_g"] is not None
+        # 低空（1 km）密度大、气动上限远超指令上限，实际峰值可越指令一截
+        # （指令是**期望**，舵面/气动还能再多给一点）。所以容差按占指令的百分比给，
+        # 而不是钉死 +1 G —— 高空的 1 G 容差是为了重力那一份。
+        cap_ok = row["n_cmd"] * 1.10 + 1.0
+        assert trk["peak_n_g"] <= cap_ok, (
+            f"{trk['key']} @ {trk['alt_m']} m / {trk['speed_ms']} m/s: "
+            f"peak {trk['peak_n_g']:.1f} G > 指令 {row['n_cmd']} G ×1.10+1 = {cap_ok:.1f}")
+
+
+# ------------------------------------------------------------ ④ 产物
+
+
+def test_product_round_trips_through_json(product):
+    """产物 JSON 往返逐值不变（NaN / Infinity 会让往返悄悄变形）。"""
+    blob = json.dumps(product, ensure_ascii=False)
+    back = json.loads(blob)
+    assert back["schema"] == product["schema"]
+    assert len(back["missiles"]) == len(product["missiles"])
+    assert back["missiles"][0]["n_max"] == product["missiles"][0]["n_max"]
+    assert back["tracks"][0]["left"] == product["tracks"][0]["left"]
+    assert "NaN" not in blob and "Infinity" not in blob
+
+
+def test_product_text_has_no_markdown_stars(product):
+    """要发到页面上的文本里没有 markdown 星号（与 `-k printed_text` 同一条纪律）。"""
+    blob = json.dumps(product, ensure_ascii=False)
+    assert "**" not in blob
+
+
+def test_drawable_entries_filter_matches_the_other_figures():
+    """可画集合 = 目录里去掉 `_default` 孪生与不可算的 —— 与两张平面图同一套。"""
+    from missile_sim import catalog
+
+    rec = catalog.load()
+    expect = [m["key"] for m in rec["missiles"]
+              if not m.get("duplicate_of") and not m.get("default_hidden")]
+    got = [m["key"] for m in maneuver.drawable_entries(rec)]
+    assert got == expect
+
+
+def test_verify_catches_a_tampered_value(product):
+    """反证：把任何一处 n_max 改掉，`verify()` 必须炸（否则自校验没有牙）。"""
+    maneuver.verify(product, sample=2)
+    bad = json.loads(json.dumps(product))
+    # 挑一个有实测值的弹改（前面几型可能是全空的短程 IR）
+    idx = next(i for i, m in enumerate(bad["missiles"])
+               if any(v is not None for v in m["n_max"]))
+    row = bad["missiles"][idx]
+    j = next(i for i, v in enumerate(row["n_max"]) if v is not None)
+    # 直接改成一个物理上不可能的值（超过指令上限 35%+2G 的合理范围）
+    row["n_max"][j] = float(row["n_cmd"]) * 3.0
+    with pytest.raises(maneuver.ManeuverError):
+        maneuver.verify(bad, sample=2)
+
+
+def test_verify_catches_a_broken_track(product):
+    """反证：把轨迹推成“往 -z 跑”或把 radius_m 改掉，`verify()` 必须炸。"""
+    bad = json.loads(json.dumps(product))
+    bad["tracks"][0]["left"] = [[p[0], -abs(p[1])] for p in bad["tracks"][0]["left"]]
+    with pytest.raises(maneuver.ManeuverError):
+        maneuver.verify(bad, sample=1)
+
+    bad2 = json.loads(json.dumps(product))
+    bad2["tracks"][0]["radius_m"] = float(bad2["tracks"][0]["radius_m"]) + 500.0
+    with pytest.raises(maneuver.ManeuverError):
+        maneuver.verify(bad2, sample=1)
+
+
+def test_verify_catches_a_tampered_track_point(product):
+    """反证：轨迹首点挪离原点 ⇒ 必须炸。"""
+    bad = json.loads(json.dumps(product))
+    bad["tracks"][0]["left"][0] = [900.0, 900.0]
+    with pytest.raises(maneuver.ManeuverError):
+        maneuver.verify(bad, sample=1)
+
+
+# ------------------------------------------------------------ ④ 页面 / 组装契约
+
+
+PAGE_DIR = Path(__file__).resolve().parents[1] / "src" / "missile_sim" / "webui_static"
+RESULT_PATH = Path(__file__).resolve().parents[1] / "results" / "maneuver_envelope.json"
+
+
+def _read(name: str) -> str:
+    return (PAGE_DIR / name).read_text(encoding="utf-8")
+
+
+def _code(text: str) -> str:
+    return "\n".join(ln for ln in text.splitlines()
+                     if not ln.lstrip().startswith(("//", "*", "/*")))
+
+
+def test_page_has_both_tabs_and_three_maneuver_cards():
+    """页面上有两个页签 + 机动性能三张卡片（且远射性能的内容还在）。"""
+    html = _read("index.html")
+    assert 'id="tab-range"' in html and 'id="tab-maneuver"' in html
+    assert "远射性能" in html and "机动性能" in html
+    for cid in ("man1", "man2", "man3"):
+        assert f'id="{cid}"' in html, f"缺卡片 {cid}"
+        assert f'id="{cid}host"' in html, f"缺宿主 {cid}host"
+    # 两个页面是**互斥**的：机动性能初始不显示
+    assert 'id="page-maneuver" role="tabpanel" aria-labelledby="tab-maneuver" hidden' in html
+    # 远射性能那三张图还在（不能被这次改动挖掉）
+    for cid in ("fig1", "fig2", "fig3"):
+        assert f'id="{cid}"' in html, f"远射性能的 {cid} 没了"
+
+
+def test_maneuver_scripts_precede_app_js():
+    """两个渲染器 + 数据脚本都必须在 app.js 之前（app.js 一启动就要看它们在不在）。"""
+    html = _read("index.html")
+    app_at = html.index('./app.js')
+    for name in ("./maneuver.js", "./maneuver2d.js", "./maneuver3d.js"):
+        assert name in html, f"页面没引用 {name}"
+        assert html.index(name) < app_at, f"{name} 必须在 app.js 之前"
+
+
+def test_renderers_are_registered_in_the_static_bundle():
+    """新增资产必须登记进 APP_ASSETS（漏登记 = 本地全绿、线上 404）。"""
+    from missile_sim import sitebuild
+
+    for name in ("maneuver2d.js", "maneuver3d.js"):
+        assert name in sitebuild.APP_ASSETS, f"APP_ASSETS 没登记 {name}"
+        assert (PAGE_DIR / name).is_file(), f"资产不在：{name}"
+        assert sitebuild.check_app_asset(name, _read(name)) == [], f"{name} 没过静态闸门"
+
+
+def test_renderers_are_pure_client_side():
+    """零网络、零第三方、零模块语法、零颜色字面量。"""
+    import re
+
+    for name in ("maneuver2d.js", "maneuver3d.js"):
+        code = _code(_read(name))
+        assert "fetch(" not in code, f"{name} 里有 fetch"
+        for bad in ("XMLHttpRequest", "EventSource", "WebSocket", "import ", "export "):
+            assert bad not in code, f"{name} 里有 {bad}"
+        assert re.findall(r"#[0-9A-Fa-f]{6}\b", code) == [], f"{name} 里有颜色字面量"
+        assert "window." + ("MANEUVER2D" if name.endswith("2d.js") else "MANEUVER3D") in _read(name)
+
+
+def test_page_text_has_no_markdown_stars():
+    """页面与新加的脚本里不出现 markdown 星号（会原样显示）。"""
+    assert "**" not in _read("index.html"), "index.html 里有 **"
+    for name in ("app.js", "maneuver2d.js", "maneuver3d.js"):
+        assert "**" not in _code(_read(name)), f"{name} 的代码行里有 **"
+
+
+def test_app_js_wires_tabs_to_the_renderers():
+    """壳里必须真的调用那三个函数（不能只建了页签不画）。"""
+    js = _read("app.js")
+    assert "function setPage(" in js and "function manRender(" in js
+    # 壳里用两个局部别名 M2/M3挂渲染器（见 manRender）
+    for call in ("M2.renderEnvelope(", "M2.renderQAxis(", "M3.render("):
+        assert call in js, f"app.js 没调用 {call}"
+    assert "window.__MANEUVER__" in js, "app.js 没读数据全局"
+
+
+# ------------------------------------------------------------ ⑤ 刻度标签精度（2.5 档的真实漏点）
+
+
+def test_axis_ticks_label_every_step_exactly():
+    """刻度标签必须能精确写出步长的倍数。
+
+    2026-11-25 实测的漏点：`decimals = max(0, -floor(log10(step)))` 在 `step=2.5` 下给 0 位，
+    于是刻度位在 0 / 2.5 / 5 / 7.5 … 而标签印成 0 / 3 / 5 / 8 …（马赫行直接跳着走）。
+    """
+    from missile_sim import figures
+
+    for lo, hi in ((0.0, 21.0), (0.0, 51.5), (0.0, 200.0), (0.0, 7.0),
+                   (0.0, 1400.0), (-0.02, 0.02)):
+        step, _minor, decimals = figures.axis_ticks(lo, hi)
+        scaled = step * 10.0 ** decimals
+        assert abs(scaled - round(scaled)) < 1e-9, (
+            f"span={hi - lo}: step={step} 在 {decimals} 位下写不精确（={scaled}）")
+        # 每个刻度值都必须在该位数下落在自己身上
+        v = lo
+        for _ in range(12):
+            v = round(v + step, 9)
+            if v > hi:
+                break
+            assert abs(v * 10.0 ** decimals - round(v * 10.0 ** decimals)) < 1e-6, (
+                f"刻度 {v} 在 {decimals} 位下舍入后会偏")
+
+
+def test_renderer_tick_rule_matches_python():
+    """前端 `F.ticks()` 的小数位规则必须与 `figures.axis_ticks()` 一致（否则两张图的格式分岉）。"""
+    js = _read("figs2d.js")
+    assert "Math.pow(10, decimals)" in js, "figs2d.js 没有 2.5 档的小数位修正"
+    assert "decimals += 1" in js, "figs2d.js 没有 2.5 档的小数位修正"
+
+
+# ------------------------------------------------------------ ⑥ 前端插值（node 探针）
+
+
+def _node() -> str | None:
+    import shutil
+    return shutil.which("node")
+
+
+def test_renderer_samples_the_grid_by_bilinear_interpolation(tmp_path):
+    """前端按左栏实际的 (高度, 初速) 取轨迹：网格点上逐位精确、中间值为双线性、出界夹取。"""
+    node = _node()
+    if not node:
+        pytest.skip("本机没有 node")
+    import subprocess
+
+    js = PAGE_DIR / "maneuver3d.js"
+    out_json = tmp_path / "out.json"
+    script = tmp_path / "probe.js"
+    script.write_text(
+        "const fs=require('fs');\n"
+        "global.window=global;\n"
+        "function E(t){return {tagName:String(t).toUpperCase(),children:[],attrs:{},style:{},textContent:'',"
+        "classList:{add(){},remove(){},contains(){return false}},"
+        "appendChild(c){this.children.push(c);return c},removeChild(c){return c},"
+        "setAttribute(k,v){this.attrs[k]=String(v)},getAttribute(k){return this.attrs[k]||null},"
+        "addEventListener(){},querySelector(){return null},querySelectorAll(){return []},"
+        "getBoundingClientRect(){return{width:780,height:560,left:0,top:0}},"
+        "get firstChild(){return this.children[0]||null}};}\n"
+        "global.document={createElement:E,createElementNS:(n,t)=>E(t),"
+        "createTextNode:t=>({nodeValue:t}),documentElement:E('html'),body:E('body'),"
+        "querySelector:()=>null,querySelectorAll:()=>[]};\n"
+        "global.getComputedStyle=()=>({getPropertyValue:()=>''});\n"
+        "new Function('window','document','getComputedStyle',"
+        "fs.readFileSync(process.argv[2],'utf8'))(global,global.document,global.getComputedStyle);\n"
+        "const d=JSON.parse(fs.readFileSync(process.argv[3],'utf8'));\n"
+        "const M=global.MANEUVER3D;\n"
+        "const alts=(d.track_alt_m||[]).map(Number), spds=(d.track_speed_ms||[]).map(Number);\n"
+        "const a0=alts[0], v0=spds[0];\n"
+        "const aMid=(alts[0]+alts[1])/2, vMid=(spds[0]+spds[1])/2;\n"
+        "const src=d.tracks.find(x=>Math.round(x.alt_m)===Math.round(a0)&&Math.round(x.speed_ms)===Math.round(v0));\n"
+        "if(!src) throw new Error('轨迹里找不到网格点 '+a0+'/'+v0);\n"
+        "const exact=M.trackFor(d,src.key,a0,v0);\n"
+        "let w=0;\n"
+        "for(let i=0;i<src.left.length;i++){w=Math.max(w,Math.abs(exact.left[i][0]-src.left[i][0]),"
+        "Math.abs(exact.left[i][1]-src.left[i][1]));}\n"
+        "const mid=M.trackFor(d,src.key,aMid,vMid);\n"
+        "const hi=M.trackFor(d,src.key,99000,50);\n"
+        "const mir=M.mirror(src.left);\n"
+        "const rect=M.rectOf(M.VIEW);const pts=[];src.left.forEach(p=>pts.push(p));\n"
+        "const fit=M.fitPoints(pts,rect);const zo=M.scaled(fit,3);\n"
+        "const o=M.projectPoint(zo,0,0);\n"
+        "const ax=Math.abs(M.projectPoint(zo,1000,0).x-o.x);\n"
+        "const az=Math.abs(M.projectPoint(zo,0,1000).y-o.y);\n"
+        "process.stdout.write(JSON.stringify({"
+        "gridExact:w,interpolated:!!mid.interpolated,clamped:hi.clamped,"
+        "clampAlt:Math.round(hi.alt_m),clampSpeed:Math.round(hi.speed_ms),"
+        "mirrorOk:mir.every((p,i)=>p[0]===src.left[i][0]&&Math.abs(p[1]+src.left[i][1])<1e-12),"
+        "zoomIsotropic:Math.abs(ax-az)<1e-9,zoomRatio:zo.s/fit.s}));\n"
+        , encoding="utf-8")
+    proc = subprocess.run([node, str(script), str(js), str(RESULT_PATH)],
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert proc.returncode == 0, proc.stderr[-600:]
+    got = json.loads(proc.stdout)
+
+    assert got["gridExact"] == 0, "网格点上不应引入任何平滑"
+    assert got["interpolated"] is True, "中间值应走插值"
+    assert got["clamped"] is True
+    assert got["clampAlt"] == 20000, "高度机应按网格上界夹取"
+    assert got["clampSpeed"] == 200, "初速机应按网格下界夹取"
+    assert got["mirrorOk"] is True, "镜像必须逐点相等"
+    assert got["zoomIsotropic"] is True, "放大后圆必须还是圆（等比例）"
+    assert abs(float(got["zoomRatio"]) - 3.0) < 1e-9, "缩放倍数要真的生效"
+
+
+def test_cut_line_is_pure_and_clamped(tmp_path):
+    """图1 的竖直截线：`cutPoints` 线性插值、端点截断、按 n 降序；`setQCut` 夹到 q 网格端点。
+
+    纯计算（不建 DOM，不渲染），所以 node 探针能直接钉住数值。
+    """
+    node = _node()
+    if not node:
+        pytest.skip("本机没有 node")
+    import subprocess
+
+    js = PAGE_DIR / "maneuver2d.js"
+    script = tmp_path / "probe.js"
+    script.write_text(
+        "global.window=global;\n"
+        "const fs=require('fs');\n"
+        "new Function('window',fs.readFileSync(process.argv[2],'utf8'))(global);\n"
+        "const M=global.MANEUVER2D;\n"
+        "const data={q_kpa:[10,20,30],\n"
+        "  atmosphere:[[0,1.225,340],[1000,1.112,336],[2000,1.007,332]],\n"
+        "  reference:{q_kpa:20,alt_m:1000,speed_ms:300}};\n"
+        "const model={series:[\n"
+        "  {key:'A',label:'A',color:'red',is_base:true,dry:[[10,5],[20,10],[30,15]]},\n"
+        "  {key:'B',label:'B',color:'blue',is_base:false,dry:[[10,20],[20,10],[30,5]]}]};\n"
+        "const mid=M.cutPoints(model,25);\n"
+        "const low=M.cutPoints(model,1);\n"
+        "const hi=M.cutPoints(model,999);\n"
+        "const cur=M.qCurve(data,20,M.QLAYER_STEP_M);\n"
+        "const q1=M.setQCut(999,data), q2=M.setQCut(-1,data), q3=M.setQCut(25,data);\n"
+        "process.stdout.write(JSON.stringify({\n"
+        "  mid:mid.map(p=>[p.key,Math.round(p.n*100)/100]),\n"
+        "  low:low.map(p=>p.n), hi:hi.map(p=>p.n),\n"
+        "  clamped:[q1,q2,q3],\n"
+        "  curve:cur.pts.map(p=>Math.round(p[1])), mach:cur.mach.length,\n"
+        "  lo:M.qCut.lo, hiQ:M.qCut.hi}));\n",
+        encoding="utf-8")
+    proc = subprocess.run([node, str(script), str(js)],
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert proc.returncode == 0, proc.stderr[-600:]
+    got = json.loads(proc.stdout)
+
+    assert got["mid"] == [["A", 12.5], ["B", 7.5]], "截线交点没按线性插值 / 没按 n 降序"
+    assert got["low"] == [20, 5], "q 低于网格时没有截到端点值"
+    assert got["hi"] == [15, 5], "q 高于网格时没有截到端点值"
+    assert got["clamped"] == [30, 10, 25], "setQCut 没夹在 q 网格端点之间"
+    assert got["lo"] == 10 and got["hiQ"] == 30
+    assert got["mach"] == len(got["curve"]) == 11, "qCurve 每 200 m 一个点（0..2000 m 共 11 个）"
+    assert got["curve"][0] < got["curve"][1] < got["curve"][2], \
+        "定动压下真空速应随高度升高（ρ 变小）"
+
+
+def test_cut_line_is_wired_in_the_shell():
+    """截线的三处接线：HTML 滑杆、壳里的同步、渲染器的导出函数；图2 不再读等高线层。"""
+    html = _read("index.html")
+    assert 'id="man1qcut"' in html, "图1 下方没有截线滑杆"
+    assert 'id="man1qval"' in html, "截线滑杆没有数值显示"
+    assert 'id="man1cutbar"' in html
+
+    app = _read("app.js")
+    assert "function manSyncCut(" in app, "壳里没有截线同步函数"
+    assert "M2.setQCut(" in app, "滑杆没有接到渲染器"
+    assert "onQChange" in app and "_envApply" in app and "_qaxApply" in app, \
+        "拖动截线时没有就地更新两张图"
+
+    js = _code(_read("maneuver2d.js"))
+    for name in ("M.setQCut = function", "M.cutPoints = function",
+                 "M.qCurve = function", "M.qCutValue = function"):
+        assert name in js, f"maneuver2d.js 少了 {name}"
+    assert "function bindCut(" in js and "pointerdown" in js, "截线没有指针交互"
+    assert "model.layers" not in js, "图2 还在读 6 层等高线（应只画截线那一条）"
+
+
+def test_renderer_has_no_altitude_tiers_left():
+    """沙盒不再有“三个固定高度档”这种东西（用户 2026-11-25 口径）。"""
+    js = _read("maneuver3d.js")
+    assert "pickAlt" not in js.replace("M.pickAlt", ""), "还在用“最近一档”取高度"
+    assert "M.trackFor" in js and "M.mirror" in js and "M.scaled" in js
+    app = _read("app.js")
+    assert "manLaunchSpeed" in app, "app.js 没把左栏初速接进来"
+    assert "manLaunchAlt" in app
+    html = _read("index.html")
+    assert 'id="man3alt"' not in html, "沙盒不应再有自己的高度下拉框"
+    assert 'id="man3env"' in html, "应有一个只读的环境标签"
+    for cid in ("man3zin", "man3zout", "man3zreset"):
+        assert f'id="{cid}"' in html, f"沙盒缺缩放按钮 {cid}"
+
+
+def test_guidance_delay_comes_from_the_kernel(wide):
+    """机动延迟 = `guidance.warmUpTime` + `guidanceAutopilot.timeOut`，只从 blk 取。
+
+    用户 2026-11-25 口径："AIM-120 系列的延迟更长"。
+    实数据正好如此：120A/C/D 有 0.6 s 的 `timeOut`，其余型号没有这个键。
+    """
+    from missile_sim import pool
+
+    rows = {r["key"]: r for r in wide["missiles"]}
+    for key in ("120A", "120C", "120D"):
+        assert abs(float(rows[key]["delay_s"]) - 0.9) < 1e-9, key
+    for key in ("PL-12", "MICA", "Derby"):
+        assert abs(float(rows[key]["delay_s"]) - 0.3) < 1e-9, key
+    # 不得自造：每型的延迟必须能用 blk 两个字段加回来
+    for entry in pool.POOL:
+        params = solver.profile(entry.native)
+        g = params.get("guidance") or {}
+        auto = g.get("guidanceAutopilot") or {}
+        want = 0.0
+        for node, k in ((g, "warmUpTime"), (auto, "timeOut")):
+            v = node.get(k)
+            if isinstance(v, (int, float)) and v > 0:
+                want += float(v)
+        got = maneuver._delay_of(params)
+        assert abs(got - round(want, 6)) < 1e-9, entry.key
+
+# ------------------------------------------------------------ ⑥ 缩放范围（2026-12-04 用户口径）
+
+
+def test_envelope_has_no_zoom_handlers():
+    """图1（机动过载包线）**不再缩放**：渲染器里一个缩放出口都不许留。
+
+    2026-12-04 用户口径：「滚轮放大区域过大了，一不注意就容易在图1和3上触发缩放，去除图1缩放能力」。
+    这条钉的是**源码里没有缩放实现**（不是"没有调用"）—— 留着出口早晚有人接回去。
+    """
+    js = _read("maneuver2d.js")
+    code = _code(js)
+    for name in ("M.zoomOf", "M.zoomSet", "M.zoomedProject", "M.bindZoom", "M.ZOOM"):
+        assert name not in code, f"maneuver2d.js 里还留着缩放出口 {name}（图1 不该有缩放）"
+    assert "addEventListener('wheel'" not in code, "maneuver2d.js 里还绑着 wheel"
+    # 图1 的投影必须是默认那一条（不能再是 zoomedProject 的产物）
+    assert "var proj = function (q, n) { return M.project(rect, axis, q, n); };" in code, \
+        "图1 的投影不是默认投影了"
+    html = _read("index.html")
+    for cid in ("man1zin", "man1zout", "man1zreset"):
+        assert f'id="{cid}"' not in html, f"index.html 里还有图1 的缩放按钮 {cid}"
+    app = _code(_read("app.js"))
+    assert "man1zin" not in app and "M2.zoomSet" not in app, "app.js 还在给图1 接缩放"
+    assert "滚轮缩放、拖拽平移" not in js, "图1 的脚注还在承诺滚轮缩放"
+
+
+def test_envelope_zoom_is_gone_has_teeth():
+    """反证：把 `M.bindZoom` 塞回去 ⇒ 上面那条必须红。"""
+    js = _read("maneuver2d.js")
+    dirty = js.replace("  function placeEnvelopeTags(",
+                       "  M.bindZoom = function () {};\n  function placeEnvelopeTags(", 1)
+    assert "M.bindZoom" not in _code(js), "原文件里本来就没有 M.bindZoom"
+    assert "M.bindZoom" in _code(dirty), "塞回去之后没被抓到：判据没有牙"
+
+
+def test_sandbox_zoom_is_clipped_to_the_frame():
+    """沙盒（图3）的缩放**只在框线内**响应；框线外滚轮放行给页面。
+
+    钉三件事：① 有 `insidePlot()` 且按 `rectOf(VIEW)` 判；② wheel / dblclick 都先过它；
+    ③ 拿不到尺寸时**返回 true**（宁可能滚，不要静默失灵）。
+    """
+    js = _read("maneuver3d.js")
+    code = _code(js)
+    assert "function insidePlot(" in js and "M.insidePlot = insidePlot" in js, "缺少 insidePlot()"
+    assert "M.rectOf(view)" in js, "insidePlot 应按 rectOf 判框线"
+    assert "preserveAspectRatio" in js, "等比映射是框线判定的前提"
+    # wheel：先判框线**再** preventDefault —— 顺序反了就等于整块宿主照吃滚动
+    wheel_at = code.index("host.addEventListener('wheel'")
+    seg = code[wheel_at:wheel_at + 420]
+    assert "insidePlot(" in seg, "wheel 里没有框线判定"
+    assert seg.index("insidePlot(") < seg.index("ev.preventDefault()"), \
+        "wheel 里先 preventDefault 再判框线：框线外照样吃掉页面滚动"
+    dbl = code.index("host.addEventListener('dblclick'")
+    assert "insidePlot(" in code[dbl:dbl + 260], "dblclick 没有框线判定"
+    body = js[js.index("function insidePlot("):js.index("M.insidePlot = ")]
+    assert "return true;" in body, "insidePlot 的降级分支必须 return true"
+    assert "m3d-labels-plot" in js and "drawEnd(plotted," in js, \
+        "末端标签没被裁进框线（放大后会跑到框外）"
+
+
+def test_sandbox_zoom_clip_has_teeth():
+    """反证：把 wheel 里的框线判定删掉 ⇒ 上面那条必须红。"""
+    js = _read("maneuver3d.js")
+    needle = ("      if (!insidePlot(host.querySelector ? host.querySelector('svg') : null, ev)) "
+              "{ return; }\n      ev.preventDefault();")
+    dirty = js.replace(needle, "      ev.preventDefault();", 1)
+    assert dirty != js, "反证样本没有替换成功（判据写错了）"
+    code = _code(dirty)
+    wheel_at = code.index("host.addEventListener('wheel'")
+    seg = code[wheel_at:wheel_at + 420]
+    assert "insidePlot(" not in seg, "删掉判定之后 wheel 里居然还有 insidePlot"

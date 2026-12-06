@@ -1,0 +1,65 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# ---- 运行 / 测试临时产物 ----
+.tmp_test/
+*.tmp
+*.bak
+*.log
+~$*
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+*.swp
+*~
+Thumbs.db
+desktop.ini
+
+# ---- 扫描运行目录 ----
+# 交付级的扫描产物要入库（它带 run_id/输入指纹/时效，是"表明版本号"的落点），
+# 但**测试与临时扫**会在 results/runs 下留一堆 4 工况的小目录，不入库。
+# 需要入库某次扫描时：`git add -f results/runs/<run_id>`。
+# （2026-10-01：删掉了 `!results/runs/full_pro/` 白名单 —— 它是**已删除的旧 pro 架构**
+#  产物，白名单只会让 full_pro 里 future 的新文件被自动跟踪，与"不入库"的意图相反。）
+results/runs/*
+
+# ---- 档位缓存（standard / fast）----
+# 当前档位的缓存按 `results/cache/<档位>.json` 落盘，可重建，不入库；
+# 需要固定某次正式扫描的缓存时：`git add -f results/cache/<档位>.json`。
+# 注意：`results/pro_cache.json` 是**已删除的旧 `pro`（unicorn/ELF）架构**的遗留资产，
+# 目前仍在跟踪（详见 docs/OPENSOURCE-READINESS.md §3.6）；旧名 `flash_cache.json` 已不存在。
+results/cache/
+
+# ---- 游戏数据排除（2026-10-01 收窄：**只排除数据，不排除内核**）----
+# `inputs/` 是 168 份 War Thunder `.blk` + `presets.json` + `manifest.json`，权利归 Gaijin，
+# 不进公开仓库；本轮已 `git rm -r --cached vendor/wt-missile/inputs`（只取消跟踪，
+# 工作树文件仍在本机）。详见 docs/OPENSOURCE-READINESS.md §0/§10。
+#
+# ⚠ **不要再忽略内核本身**：`vendor/wt-missile/wt_missile.py`（以及 `example.json` /
+#    `README.txt` / `VENDOR.md` / `vendor/README.md`）自 2026-10-01 起归本项目作者所有，
+#    **随仓公开**。先前那版 .gitignore 把内核四个路径一起忽略了 —— 那是归属转移之前的判断，
+#    已作废；留着它反而会让 `git add -A` 漏掉内核源码。
+#
+# 单靠 .gitignore 挡不住**已经在历史里**的对象 —— 必须配合"干净初始提交"(路线 A)
+# 或"clone 后重写历史"(路线 B)，见 docs/OPENSOURCE-READINESS.md §4。
+# 设置这些规则的用处：将来万一有人 `git add -A`，不会再误提交一份游戏数据。
+vendor/wt-missile/inputs/
+
+# ---- 说明 ----
+# figures/ 与 results/ 是交付物（可复现：见 README.md §1 复现命令），因此**照常入库**，
+# 不要整目录忽略；只有上面这些缓存/临时文件不入库。
+
+# 网页提交产生的临时产物（交付物是 *_default* / *_static*，见 docs/WEBUI.md §4）
+figures/*_web*
+results/*_web*

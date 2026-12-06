@@ -1,0 +1,227 @@
+<!doctype html>
+<!-- data-mode 由构建期按发布档位改写（sitebuild.PROFILES）：lite = 纯静态站，full = 完整站。
+     源文件写 full 表示「按原样发布」。前端据这个属性静态地选文案，运行期不探测。 -->
+<html lang="zh-CN" data-mode="full">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>导弹远射性能量化对比</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./app.css">
+<link rel="stylesheet" href="./figs2d.css">
+<link rel="stylesheet" href="./fig3.css">
+</head>
+<body class="home">
+<header class="topbar">
+<a class="brand" href="./" title="导弹远射性能量化对比"><span class="brandmark"><svg viewBox="0 0 24 24"><path d="M4 17l9-9 4-1 1 4-9 9z"/><path d="M14 5l4 1M5 19l3-1"/></svg></span><span class="brandtext">MISSILE<em>.ENVELOPE</em></span></a>
+<div class="topmeta"><span class="localdot" title="静态页面"></span><span class="tierpill" id="tierpill">静态</span><a class="toplink" href="./method.html">口径说明</a><a class="toplink" href="./LICENSE">许可</a></div>
+</header>
+<div class="frame">
+<nav class="iconrail">
+<span class="railspacer"></span>
+<a href="./method.html" title="口径说明"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></a>
+</nav>
+<div class="shell" id="shell">
+<button id="railtoggle" class="rail-toggle" type="button" aria-expanded="true"
+        title="折叠弹池栏">‹</button>
+<aside class="rail" id="rail">
+<div class="rail-head"><div><b class="rail-title">对比弹池</b><span class="rail-sub">三张图共用这一套选择</span></div></div>
+<div class="rail-body">
+<section class="rail-sec" id="sec-pool">
+<!-- 搜索 + 右侧圆形 ＋（照 statshark 实测：Material filled 的「搜索导弹」框，右边一颗圆 ＋）。
+     2026-10-24 用户口径：这一整块照 statshark；预设那三个按钮（仅主动弹/全选可算/清空）一并删掉。 -->
+      <div class="pool-wrap" id="poolwrap">
+        <div class="pool-search-row">
+          <div class="field-row"><label>搜索导弹<input class="pool-search" id="poolsearch" type="search"
+                 autocomplete="off" placeholder="键入即筛，如 pl12 / aim-120 / mica"></label></div>
+          <button type="button" class="pool-add" id="pooladd" disabled
+                  title="把选中的型号加入「已选导弹」">＋</button>
+        </div>
+        <div class="pool-list" id="poolcands" hidden></div>
+        <div class="pool-none" id="poolnone" hidden>没有匹配的型号</div>
+      </div>
+<!-- 纯文字提示：只在页面打开那一下、且"上次存的弹池 ≠ 默认 11 弹"时亮一次，
+     用户一动手就消失、本次会话不再回来（用户 2026-10-05 口径：别老是挂着，也别带动作）。 -->
+<div class="pool-restored" id="poolrestored" hidden>
+<span id="poolrestoredtext">已恢复你上次的弹池</span>
+</div>
+<div class="pool-sub" id="poolsub">已选导弹</div>
+<div class="pool-base-row"><label for="poolbase">基准弹</label><select id="poolbase" title="基准弹 = 绿色标记的那一枚，也是沙盒解算轨迹用的那一枚"></select></div>
+<div class="pool-picked" id="poolpicked"></div>
+<div class="rail-note" id="poolstat" hidden></div></section>
+<section class="rail-sec" id="sec-launch">
+<!-- 发射参数（2026-10-23）：照 statshark 的「发射参数」区块，标签用它的叫法、速度用公里/小时。
+     单位换算只在前端做（km/h <-> m/s），后端 missile_solver.Scene 一律吃 m/s。 -->
+<h3>发射参数</h3>
+<div class="field-row"><label>起始速度（公里/小时）<input id="sp-vm0" type="number" step="1" min="0" value="1080"></label></div>
+<div class="field-row"><label>发射高度（米）<input id="sp-alt" type="number" step="100" value="10000"></label></div>
+<div class="field-row"><label>发射角度（度）<input id="sp-pitch" type="number" step="1" value="0"></label></div>
+<div class="field-row"><label>发射偏航角（度）<input id="sp-heading" type="number" step="1" value="0"></label></div>
+<div class="field-row"><label>目标速度（公里/小时）<input id="sp-tspd" type="number" step="1" value="1080"></label></div>
+<div class="field-row"><label>目标高度（米）<input id="sp-talt" type="number" step="100" placeholder="留空 = 同高"></label></div>
+<div class="field-row"><label>初始目标距离（米）<input id="sp-range" type="number" step="1000" value="50000"></label></div>
+<div class="field-row"><label>目标方位角（度）<input id="sp-tbear" type="number" step="1" value="0"></label></div>
+<div class="field-row"><label>目标航向（度）<input id="sp-thead" type="number" step="1" value="180"></label></div>
+<div class="field-row"><label>目标俯仰（度）<input id="sp-tpitch" type="number" step="1" value="0"></label></div>
+<div class="rail-note">这些参数对全部图表生效；速度以公里/小时填写。</div>
+</section>
+</div>
+<div class="rail-actions">
+<a class="btn-link" href="./method.html">看图前必读：γ 与这两张图的口径</a>
+<a class="btn-link" href="./LICENSE">许可（AGPL-3.0-only）</a>
+</div>
+</aside>
+<main class="mainview">
+<div class="viewhead" id="workbench">
+<div><p class="eyebrow">MISSILE ENVELOPE LAB</p><h1>导弹远射性能量化对比</h1>
+<p class="viewsub" id="viewsub">左栏选定导弹后点「开始计算」，即可得到三维飞行轨迹与三张能力图。切到「扫描」可额外叠加等时线与等时面。</p></div>
+<div class="viewstate"><span class="statepill" id="viewstate">静态 · 标称点</span><span class="statehint" id="viewhint">未连接</span></div>
+</div>
+<div id="msg"></div>
+<!-- datamine 现拉的版本行（数据来源 + 拉了几枚）；壳在没能力时不填、不显示。 -->
+<div class="derive-ver" id="derivever" hidden></div>
+<div class="modetabs" id="modetabs" role="tablist">
+<button type="button" class="modetab on" id="tab-range" role="tab" aria-selected="true"
+        aria-controls="page-range" data-page="range">远射性能</button>
+<button type="button" class="modetab" id="tab-maneuver" role="tab" aria-selected="false"
+        aria-controls="page-maneuver" data-page="maneuver">机动性能</button>
+</div>
+<div class="pagewrap" id="page-range" role="tabpanel" aria-labelledby="tab-range">
+<!-- 沙盒（三维飞行轨迹）：独立的一块，置顶（2026-10-24 用户口径）。
+     它不再塞进图1 的卡片里 —— 那样会把 ΔV–β 图挤掉/顶掉。静态下整块隐藏，只显示三张图。 -->
+<section class="card figcard" id="sandbox" hidden>
+<header class="cardhead">
+<div class="cardtitle"><span class="fignum">◆</span><div><h2>飞行轨迹沙盒</h2><p>所选导弹的三维飞行轨迹 · 可拖拽旋转</p></div></div>
+<div class="cardtools"><span class="figstate" id="sandboxstate">未计算</span></div>
+</header>
+<div class="figbox" id="sandboxbox"></div>
+</section>
+<section class="card figcard" id="fig1">
+<header class="cardhead">
+<div class="cardtitle"><span class="fignum">01</span><div><h2>ΔV–β 能力平面</h2><p>理想总增速 × 弹道系数</p></div></div>
+<div class="cardtools"><span class="figstate" id="fig1state">静态 · 标称点</span></div>
+</header>
+<div class="figbox" id="fig1box">
+<div class="figs2d-host" id="fig1host"></div>
+<img class="static"
+src="./figures/fig_isotime_plane_static.png" alt="图1 静态形态：11 弹标称点"></div>
+<p class="dllinks" id="fig1dl">下载：<a download
+href="./figures/fig_isotime_plane_static.png">PNG</a> · <a download
+href="./figures/fig_isotime_plane_static.pdf">PDF</a> · <a download
+href="./figures/fig_isotime_plane_static.svg">SVG</a></p>
+<details class="fignotes" open>
+<summary id="fig1notestitle">图注</summary>
+<ul class="notes" id="fig1notes"><li>正在读图注…</li></ul>
+</details>
+</section>
+<section class="card figcard" id="fig2">
+<header class="cardhead">
+<div class="cardtitle"><span class="fignum">02</span><div><h2>β–ginv 能力平面</h2><p>弹道系数 × 转向能力</p></div></div>
+<div class="cardtools"><span class="figstate" id="fig2state">静态 · 标称点</span></div>
+</header>
+<div class="figbox" id="fig2box">
+<div class="figs2d-host" id="fig2host"></div>
+<img class="static"
+src="./figures/fig_bg_plane_static.png" alt="图2 静态形态：11 弹标称点"></div>
+<p class="dllinks" id="fig2dl">下载：<a download
+href="./figures/fig_bg_plane_static.png">PNG</a> · <a download
+href="./figures/fig_bg_plane_static.pdf">PDF</a> · <a download
+href="./figures/fig_bg_plane_static.svg">SVG</a></p>
+<details class="fignotes" open>
+<summary id="fig2notestitle">图注</summary>
+<ul class="notes" id="fig2notes"><li>正在读图注…</li></ul>
+</details>
+</section>
+<section class="card figcard" id="fig3">
+<header class="cardhead">
+<div class="cardtitle"><span class="fignum">03</span><div><h2>ΔV–β–ginv 三维能力空间</h2><p>可拖拽旋转 · 后端可用时叠加等时面</p></div></div>
+<div class="cardtools"><span class="figstate" id="fig3state">静态 · 标称点</span></div>
+</header>
+<div class="figbox" id="fig3box">
+<div class="figs3d-host" id="fig3host"></div>
+<!-- 等时面的时间滑块归属图3（2026-10-24 用户口径：「等时面时间滑块移到图3 自己的领域内」）：
+     它只影响图3 那张等时面，放在顶栏那排控件里既远又容易看错对象。 -->
+<div class="fig3-iso" id="fig3iso" hidden>
+<span class="fig3-iso-label">等时面时间</span>
+<input type="range" id="fig3level" min="1" max="90" step="1" value="45">
+<span class="fig3-iso-val" id="fig3leveln">45 s</span>
+</div>
+<p class="hint" id="fig3fallback">图3 是可交互的三维视图：左键旋转、滚轮缩放、右键平移。它与图1、图2 共用左栏的导弹选择。当前浏览器无法显示三维内容，图1、图2 不受影响。</p>
+</div>
+<details class="fignotes" open>
+<summary id="fig3notestitle">关于图3</summary>
+<ul class="notes" id="fig3notes">
+<li>横轴 = ΔV、纵轴 = β，第三根 1/γ 摆在正视图里看不见的那条底面轴上；三根轴各自按当前弹池自适应。</li>
+<li>红/绿两团是角部光晕：红 = 三轴最小角（差角），绿 = 三轴最大角（好角），颜色由角部向白底渐变。</li>
+<li>这张图与图1/图2 共用同一套弹池选择：左边选中哪几枚，这里就画哪几枚。</li>
+</ul>
+</details>
+</section>
+</div><!-- /page-range -->
+<!-- 机动性能（用户 2026-11-25）：与远射性能平级的一页，左栏（对比弹池）不动，
+     只换右侧展示区。三块：过载包线 / 动压↔速度高度 / 最大过载转弯轨迹。 -->
+<div class="pagewrap" id="page-maneuver" role="tabpanel" aria-labelledby="tab-maneuver" hidden>
+<div class="pagehead"><p class="eyebrow">MANEUVER ENVELOPE</p>
+<h2>机动性能对比</h2>
+<p class="pagesub">横轴动压、纵轴最大可用过载；左栏选中哪几枚，这里就画哪几枚。
+统一按空重一条曲线；拐点以后由过载指令封顶。图1 的竖直截线 = 选定动压（点选 / 拖动 / 滑杆），
+图2 只画这一条动压的分解；第三张在框线内滚轮缩放、双击复位。</p></div>
+<section class="card figcard" id="man1">
+<header class="cardhead"><div class="cardtitle"><span class="fignum">01</span><div>
+<h2>机动过载包线</h2><p>最大可用过载随动压的变化；竖直截线可点选、拖动</p></div></div>
+<div class="cardtools"><span class="figstate" id="man1state">待渲染</span>
+<span class="envtag" id="man1env">参考点取左栏</span></div></header>
+<div class="figbox" id="man1box"><div class="figs2d-host" id="man1host"></div></div>
+<div class="man-cut" id="man1cutbar">
+  <label for="man1qcut">截线动压 q</label>
+  <input type="range" id="man1qcut" min="5" max="200" step="0.5" value="40"
+         aria-label="截线动压（kPa）">
+  <output id="man1qval" for="man1qcut">40.0 kPa</output>
+</div>
+<details class="fignotes" open><summary>读图</summary><ul class="notes" id="man1notes"></ul></details>
+</section>
+<section class="card figcard" id="man2">
+<header class="cardhead"><div class="cardtitle"><span class="fignum">02</span><div>
+<h2>截线动压对应的速度与高度</h2><p>图1 截线那个动压的真空速与马赫数（随截线联动）</p></div></div>
+<div class="cardtools"><span class="figstate" id="man2state">待渲染</span>
+<span class="envtag" id="man2env">参考点取左栏</span></div></header>
+<div class="figbox" id="man2box"><div class="figs2d-host" id="man2host"></div></div>
+<details class="fignotes" open><summary>读图</summary><ul class="notes" id="man2notes"></ul></details>
+</section>
+<section class="card figcard" id="man3">
+<header class="cardhead"><div class="cardtitle"><span class="fignum">03</span><div>
+<h2>机动沙盒：始终最大过载转弯</h2><p>俯视图 · 左转轨迹（右转与它对称）· 在框线内滚轮缩放 / 双击复位</p></div></div>
+<div class="cardtools"><span class="figstate" id="man3state">待渲染</span>
+<span class="envtag" id="man3env">环境取左栏</span>
+<button type="button" class="tool" id="man3zin" title="放大">+</button>
+<button type="button" class="tool" id="man3zout" title="缩小">−</button>
+<button type="button" class="tool" id="man3zreset" title="复位（也可双击图面）">⟲</button></div></header>
+<div class="figbox" id="man3box"><div class="figs2d-host" id="man3host"></div></div>
+<details class="fignotes" open><summary>读图</summary><ul class="notes" id="man3notes"></ul></details>
+</section>
+</div><!-- /page-maneuver -->
+<footer class="sitefoot"><span>导弹包线图 · 静态页</span><a href="#workbench">顶部</a><a href="./method.html">口径说明</a><a href="./LICENSE">许可 AGPL-3.0-only</a></footer>
+</main>
+</div>
+</div>
+<!-- 数据两条路都通：`file://` 双击时浏览器按跨源拦掉 fetch，只有 <script src> 能读本地文件；
+     托管环境两种都发（`catalog.json`/`notes.json` 与 `catalog.js`/`notes.js`），app.js 先看全局、
+     没有全局才回落到 fetch。 -->
+<script src="./catalog.js"></script>
+<script src="./maneuver.js"></script>
+<script src="./notes.js"></script>
+<script src="./figs2d.js"></script>
+<script src="./fig3.js"></script>
+<!-- 弹道模式的三维轨迹视图（手写 WebGL2，零第三方）：必须在 app.js 之前，
+     因为 app.js 一启动就要看 window.TRAJFAN 在不在（不在就只留静态图 + 一行说明）。 -->
+<script src="./traj3d.js"></script>
+<script src="./maneuver2d.js"></script>
+<script src="./maneuver3d.js"></script>
+<!-- 预生成网格的客户端插值层（B 方案）：只读 ./iso_grid.js 的全局，零网络请求。
+     ⚠ 必须在 app.js 之前 —— app.js 一启动就要看它在不在。 -->
+<script src="./isointerp.js"></script>
+<!-- datamine 现拉 + 当场推导（用户 2026-11-26）：派生态度是"不分发游戏数据，
+     页面要许可后现拉"。本文件自带 #region-net，纯静态站（lite）那段会被构建期剥掉。 -->
+<script src="./app.js"></script>
+</body>
+</html>
