@@ -734,19 +734,30 @@ function manEnvText() {
   return text;
 }
 
+// 左栏的高度/初速 → 渲染器的参考工况（2026-12-06 用户口径「左栏联动」）：
+// 图1 的灰色参考虚线/圆点、图2 的两个空心环、截线的初始值都从这一份走。
+function manApplyRef() {
+  var M2 = window.MANEUVER2D, d = manData();
+  if (M2 && d && typeof M2.setRef === "function") {
+    M2.setRef(d, manLaunchAlt(), manLaunchSpeed());
+  }
+}
+
 function manSyncEnv() {
+  manApplyRef();
   var tag = $("#man3env");
   if (tag) { setText(tag, manEnvText()); }
   // 图1/图2 的参考点同样取左栏（高度 + 初速 → 动压），与沙盒共用一份输入。
   var t1 = $("#man1env");
   if (t1) {
     var grid = manData() || {};
-    var ref = grid.reference || {};
     var a = manLaunchAlt(), v = manLaunchSpeed();
     var qkpa = null;
-    if (isFinite(+ref.rho) && +ref.rho > 0) {
-      // 用构建期那个 ρ 把当前初速换算成动压（与图1 的参考线同一口径）
-      qkpa = 0.5 * (+ref.rho) * v * v / 1000.0;
+    var M2 = window.MANEUVER2D;
+    if (M2 && typeof M2.refOf === "function") {
+      // q = ½ρ(h)v²，ρ 取大气表在**当前高度**的插值（不再用固定的 10 km 那个 ρ）。
+      var rr = M2.refOf(grid);
+      if (rr && isFinite(+rr.q_kpa)) { qkpa = +rr.q_kpa; }
     }
     var txt = (a / 1000).toFixed(2).replace(/\.?0+$/, "") + " km · " +
               v.toFixed(0) + " m/s";
@@ -826,6 +837,7 @@ function manNotes(d, keys) {
 }
 
 function manRender() {
+  manApplyRef();
   var d = manData();
   var keys = (typeof POOL !== "undefined" && POOL.sel) ? POOL.sel.slice() : [];
   var baseKey = (typeof poolStandard === "function") ? poolStandard() : "";

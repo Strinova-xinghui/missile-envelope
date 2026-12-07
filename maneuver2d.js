@@ -293,10 +293,9 @@
    * 图1 的线、X 轴下方的滑块、图2 的曲线都读它。
    * 交互：点击画区任意位置即定位；按住拖动即可连续改；滑块同值双向同步。
    */
-  M.qCut = { value: null, lo: null, hi: null };
+  M.qCut = { value: null, lo: null, hi: null, touched: false };
 
-  /* 设定截线动压：夹到 q 网格端点之间；变了就通知壳（滑块由 onQChange 联动）。 */
-  M.setQCut = function (q, data) {
+  function applyQ(q, data, touched) {
     var qs = qsOf(data);
     if (qs.length) { M.qCut.lo = qs[0]; M.qCut.hi = qs[qs.length - 1]; }
     var v = +q;
@@ -305,17 +304,48 @@
     if (M.qCut.hi !== null && M.qCut.hi !== undefined && v > M.qCut.hi) { v = M.qCut.hi; }
     var changed = (M.qCut.value !== v);
     M.qCut.value = v;
+    if (touched) { M.qCut.touched = true; }
     if (changed && typeof M.onQChange === 'function') { M.onQChange(v); }
     return v;
-  };
+  }
 
-  /* 当前截线值；第一次进来时用参考工况（左栏高度+速度）的 q，没有就取网格中点。 */
+  /* 设定截线动压：夹到 q 网格端点之间；变了就通知壳（滑块由 onQChange 联动）。
+     用户一旦点选/拖动/滑杆改过，截线就独立（touched），不再跟左栏参考工况跑。 */
+  M.setQCut = function (q, data) { return applyQ(q, data, true); };
+
+  /* 当前截线值：用户没动过 → 跟着左栏参考工况走；动过 → 保留用户的值（只夹取）。 */
   M.qCutValue = function (data) {
     var qs = qsOf(data);
-    if (M.qCut.value !== null) { return M.setQCut(M.qCut.value, data); }
-    var ref = num(data && data.reference && data.reference.q_kpa);
-    var v = (ref !== null) ? ref : (qs.length ? qs[Math.floor(qs.length / 2)] : 0);
-    return M.setQCut(v, data);
+    var ref = num(M.refOf(data).q_kpa);
+    if (!M.qCut.touched) {
+      var v0 = (ref !== null) ? ref : (qs.length ? qs[Math.floor(qs.length / 2)] : 0);
+      return applyQ(v0, data, false);
+    }
+    return applyQ(M.qCut.value, data, false);
+  };
+
+  /* ── 参考工况（左栏高度 + 初速）→ 动压 ────────────────────────────────────
+   * 2026-12-06 用户口径「左栏联动」：图1 的灰色参考虚线 / 圆点、图2 的两个空心环、
+   * 以及截线的初始值，都读这里；q = ½ ρ(h) v²，ρ 从产品的大气表线性插值（不外推）。
+   * 壳在每次渲染前调 setRef；没设过就退回产物里的 reference（老产物也能画）。 */
+  M.ref = { alt_m: null, speed_ms: null, q_kpa: null };
+
+  M.clearRef = function () { M.ref = { alt_m: null, speed_ms: null, q_kpa: null }; };
+
+  M.setRef = function (data, alt_m, speed_ms) {
+    var a = num(alt_m), v = num(speed_ms);
+    M.ref = { alt_m: null, speed_ms: null, q_kpa: null };
+    if (a === null || v === null || !(v > 0)) { return M.ref; }
+    var rho = M.interpCol(M.atmo(data), a, 1);
+    if (rho === null || !(rho > 0)) { return M.ref; }
+    M.ref = { alt_m: a, speed_ms: v, q_kpa: 0.5 * rho * v * v / 1000.0 };
+    return M.ref;
+  };
+
+  M.refOf = function (data) {
+    if (M.ref && M.ref.q_kpa !== null) { return M.ref; }
+    var r = (data && data.reference) || {};
+    return { alt_m: num(r.alt_m), speed_ms: num(r.speed_ms), q_kpa: num(r.q_kpa) };
   };
 
   /* 截线与每条包线的交点（纯计算，node 探针直接验）：按 n 从大到小。 */
@@ -393,7 +423,7 @@
     if (!(ymax > 0)) {
       return { error: '选中的型号没有可画的过载值', series: [], style: st };
     }
-    var qref = num(d.reference && d.reference.q_kpa);
+    var qref = num(M.refOf(d).q_kpa);
     if (qref !== null) {
       series.forEach(function (s) { s.ref_n = M.interpY(s.dry, qref); });
     }
@@ -454,7 +484,7 @@
     if (!(vmax > 0)) {
       return { error: '动压网格解不出速度（大气表异常）', style: st };
     }
-    var ref = d.reference || {};
+    var ref = M.refOf(d);
     var refAlt = num(ref.alt_m), refSpeed = num(ref.speed_ms), refMach = num(ref.mach);
     if (refMach === null && refSpeed !== null) {
       var snd = M.interpCol(table, refAlt === null ? 0 : refAlt, 2);
@@ -921,22 +951,17 @@
     var lblL = el(gCur, 'text', { 'font-size': 9, 'font-weight': 'bold', fill: st.point_color });
     var lblR = el(gCur, 'text', { 'font-size': 9, 'font-weight': 'bold', fill: st.point_color });
 
-    /* 参考工况点：与以前相同的两个空心环（形状本身就是标注）。 */
-    if (model.ref && model.ref.alt_km !== null) {
-      var gRef = el(svg, 'g', { 'class': 'm2d-ref' });
-      if (model.ref.speed_kmh !== null) {
-        var pv = M.project(panes[0], aL, model.ref.speed_kmh, model.ref.alt_km);
-        el(gRef, 'circle', { cx: pv.x, cy: pv.y, r: 4.2, fill: 'none',
-                             stroke: st.point_color, 'stroke-width': 1.4 });
-        el(gRef, 'circle', { cx: pv.x, cy: pv.y, r: 1.3, fill: st.point_color });
-      }
-      if (model.ref.mach !== null) {
-        var pm = M.project(panes[1], aR, model.ref.mach, model.ref.alt_km);
-        el(gRef, 'circle', { cx: pm.x, cy: pm.y, r: 4.2, fill: 'none',
-                             stroke: st.point_color, 'stroke-width': 1.4 });
-        el(gRef, 'circle', { cx: pm.x, cy: pm.y, r: 1.3, fill: st.point_color });
-      }
-    }
+    /* 参考高度处的标记环：**落在截线曲线上**（2026-12-07 修）。
+       以前它标的是"参考工况 (10 km, 300 m/s)"，属于 q≈18.6 kPa 那一条；图2 改成只画截线后，
+       它会飘在曲线外面（用户问"图2 中这个圈是怎么回事"）。现在环 = 截线在参考高度上的点，
+       速度/马赫都从截线曲线上取，所以永远贴着曲线。 */
+    var gRef = el(svg, 'g', { 'class': 'm2d-ref' });
+    var refL = el(gRef, 'circle', { r: 0, fill: 'none',
+                                    stroke: st.point_color, 'stroke-width': 1.4 });
+    var refR = el(gRef, 'circle', { r: 0, fill: 'none',
+                                    stroke: st.point_color, 'stroke-width': 1.4 });
+    var refDotL = el(gRef, 'circle', { r: 0, fill: st.point_color });
+    var refDotR = el(gRef, 'circle', { r: 0, fill: st.point_color });
 
     /* 图例只有一条（截图线），文字要随拖动更新，所以自己建、留个引用。 */
     var legBox = html(host, 'div', 'm2d-legend', null);
@@ -948,6 +973,12 @@
     style(legSw, { display: 'inline-block', width: '15px', height: '3px', flex: 'none',
                    borderRadius: '2px', background: st.point_color });
     var legTxt = html(legRow, 'span', 'm2d-nm', '截线动压');
+
+    var foot = html(host, 'p', 'm2d-foot',
+                    '本图只画图1 截线那一个动压：v(h) = sqrt(2q/ρ(h))，M(h) = v(h)/a(h)；'
+                    + 'ρ 与 a 取大气表的线性插值。拖动图1 的截线或下面的滑块，这里跟着换。');
+    style(foot, { margin: '6px 0 0', fontSize: '11px', lineHeight: '1.5', opacity: '0.78' });
+    var footRef = html(foot, 'span', 'm2d-refnote', '');
 
     /* 给定动压 → 两条曲线 + 末端 q 标签（拖动时就地更新，不重画整张图）。 */
     function applyQ(q) {
@@ -970,6 +1001,37 @@
       tag(lblL, panes[0], aL, pL);
       tag(lblR, panes[1], aR, pR);
       legTxt.textContent = 'q = ' + M.fmt(q, 0.1) + ' kPa（与图1 截线同一条）';
+
+      /* 参考高度处的环：速度/马赫都从截线曲线上取（不在曲线上 = 数据异常，直接藏掉）。 */
+      var altRef = (model.ref && model.ref.alt_km !== null) ? model.ref.alt_km : null;
+      function putRing(ring, dot, pane, ax, pts) {
+        if (altRef === null || !pts.length) {
+          ring.setAttribute('r', 0); dot.setAttribute('r', 0);
+          return null;
+        }
+        var v = M.interpY(pts, altRef);
+        if (v === null || !isFinite(v)) {
+          ring.setAttribute('r', 0); dot.setAttribute('r', 0);
+          return null;
+        }
+        var p = M.project(pane, ax, v, altRef);
+        ring.setAttribute('r', 4.2);
+        ring.setAttribute('cx', p.x); ring.setAttribute('cy', p.y);
+        dot.setAttribute('r', 1.3);
+        dot.setAttribute('cx', p.x); dot.setAttribute('cy', p.y);
+        return v;
+      }
+      var vRef = putRing(refL, refDotL, panes[0], aL, pL);
+      var mRef = putRing(refR, refDotR, panes[1], aR, pR);
+      if (vRef === null) {
+        footRef.textContent = '';
+      } else {
+        var refTxt = '空心环 = 截线在参考高度 ' + M.fmt(altRef, 1) + ' km 处';
+        refTxt += '（v=' + M.fmt(vRef, 0) + ' km/h';
+        if (mRef !== null) { refTxt += ' / M=' + M.fmt(mRef, 2); }
+        refTxt += '）。';
+        footRef.textContent = refTxt;
+      }
     }
     M._qaxApply = applyQ;
     applyQ(M.qCutValue(data));
@@ -977,17 +1039,6 @@
     axisTitles(svg, panes[0], st, { xTitle: '真空速 v [km/h]', yTitle: '高度 h [km]' });
     axisTitles(svg, panes[1], st, { xTitle: '马赫数 M' });
 
-    var refText = '';
-    if (model.ref && model.ref.alt_km !== null) {
-      refText = '空心环 = 参考工况 ' + M.fmt(model.ref.alt_km, 1) + ' km';
-      if (model.ref.speed_kmh !== null) { refText += ' / ' + M.fmt(model.ref.speed_kmh, 1) + ' km/h'; }
-      if (model.ref.mach !== null) { refText += ' / M=' + M.fmt(model.ref.mach, 0.01); }
-      refText += '。';
-    }
-    style(html(host, 'p', 'm2d-foot',
-               '本图只画图1 截线那一个动压：v(h) = sqrt(2q/ρ(h))，M(h) = v(h)/a(h)；'
-               + 'ρ 与 a 取大气表的线性插值。拖动图1 的截线或下面的滑块，这里跟着换。' + refText),
-          { margin: '6px 0 0', fontSize: '11px', lineHeight: '1.5', opacity: '0.78' });
     return model;
   };
 
