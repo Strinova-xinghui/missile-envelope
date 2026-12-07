@@ -293,9 +293,9 @@
    * 图1 的线、X 轴下方的滑块、图2 的曲线都读它。
    * 交互：点击画区任意位置即定位；按住拖动即可连续改；滑块同值双向同步。
    */
-  M.qCut = { value: null, lo: null, hi: null, touched: false };
+  M.qCut = { value: null, lo: null, hi: null };
 
-  function applyQ(q, data, touched) {
+  function applyQ(q, data) {
     var qs = qsOf(data);
     if (qs.length) { M.qCut.lo = qs[0]; M.qCut.hi = qs[qs.length - 1]; }
     var v = +q;
@@ -304,24 +304,23 @@
     if (M.qCut.hi !== null && M.qCut.hi !== undefined && v > M.qCut.hi) { v = M.qCut.hi; }
     var changed = (M.qCut.value !== v);
     M.qCut.value = v;
-    if (touched) { M.qCut.touched = true; }
     if (changed && typeof M.onQChange === 'function') { M.onQChange(v); }
     return v;
   }
 
-  /* 设定截线动压：夹到 q 网格端点之间；变了就通知壳（滑块由 onQChange 联动）。
-     用户一旦点选/拖动/滑杆改过，截线就独立（touched），不再跟左栏参考工况跑。 */
-  M.setQCut = function (q, data) { return applyQ(q, data, true); };
+  /* 设定截线动压：夹到 q 网格端点之间；变了就通知壳（滑块由 onQChange 联动）。 */
+  M.setQCut = function (q, data) { return applyQ(q, data); };
 
-  /* 当前截线值：用户没动过 → 跟着左栏参考工况走；动过 → 保留用户的值（只夹取）。 */
+  /* 当前截线值：**第一次渲染时**取左栏参考工况的 q，之后不再跟着左栏动
+     （2026-12-07 用户口径：圈/虚线要跟着左栏输入走，但截线是光标，不能被左栏拽着跑）。 */
   M.qCutValue = function (data) {
-    var qs = qsOf(data);
-    var ref = num(M.refOf(data).q_kpa);
-    if (!M.qCut.touched) {
+    if (M.qCut.value === null) {
+      var qs = qsOf(data);
+      var ref = num(M.refOf(data).q_kpa);
       var v0 = (ref !== null) ? ref : (qs.length ? qs[Math.floor(qs.length / 2)] : 0);
-      return applyQ(v0, data, false);
+      applyQ(v0, data);
     }
-    return applyQ(M.qCut.value, data, false);
+    return applyQ(M.qCut.value, data);
   };
 
   /* ── 参考工况（左栏高度 + 初速）→ 动压 ────────────────────────────────────
@@ -490,15 +489,24 @@
       var snd = M.interpCol(table, refAlt === null ? 0 : refAlt, 2);
       refMach = (snd > 0) ? refSpeed / snd : null;
     }
+    /* 左栏输入点必须落在画区里（用户 2026-12-07：这个点是"左栏的固定位置"，不能因为
+       截线停在低动压就被挤到框外）。所以轴范围取「截线最大 q 那条曲线」与「左栏点」的并集。 */
+    var vRef = (refSpeed === null) ? null : refSpeed * 3.6;
+    var hRefKm = (refAlt === null) ? null : refAlt / 1000;
+    if (vRef !== null && vRef > vmax) { vmax = vRef; }
+    if (refMach !== null && refMach > mmax) { mmax = refMach; }
+    var yTop = h1 / 1000;
+    if (hRefKm !== null && hRefKm > yTop) { yTop = hRefKm * 1.04; }
     return {
       error: null, style: st, qs: qs,
-      ylim: [h0 / 1000, h1 / 1000],
+      ylim: [h0 / 1000, yTop],
       xlim_speed: [0, vmax * 1.03],
       xlim_mach: [0, mmax * 1.06],
       ref: {
         alt_km: (refAlt === null) ? null : refAlt / 1000,
         speed_kmh: (refSpeed === null) ? null : refSpeed * 3.6,
-        mach: refMach
+        mach: refMach,
+        q_kpa: num(ref.q_kpa)
       }
     };
   };
@@ -951,10 +959,7 @@
     var lblL = el(gCur, 'text', { 'font-size': 9, 'font-weight': 'bold', fill: st.point_color });
     var lblR = el(gCur, 'text', { 'font-size': 9, 'font-weight': 'bold', fill: st.point_color });
 
-    /* 参考高度处的标记环：**落在截线曲线上**（2026-12-07 修）。
-       以前它标的是"参考工况 (10 km, 300 m/s)"，属于 q≈18.6 kPa 那一条；图2 改成只画截线后，
-       它会飘在曲线外面（用户问"图2 中这个圈是怎么回事"）。现在环 = 截线在参考高度上的点，
-       速度/马赫都从截线曲线上取，所以永远贴着曲线。 */
+    /* 左栏输入点（用户 2026-12-07 口径）：位置只由左侧输入框的 (高度, 速度) 决定。 */
     var gRef = el(svg, 'g', { 'class': 'm2d-ref' });
     var refL = el(gRef, 'circle', { r: 0, fill: 'none',
                                     stroke: st.point_color, 'stroke-width': 1.4 });
@@ -962,6 +967,9 @@
                                     stroke: st.point_color, 'stroke-width': 1.4 });
     var refDotL = el(gRef, 'circle', { r: 0, fill: st.point_color });
     var refDotR = el(gRef, 'circle', { r: 0, fill: st.point_color });
+    var refTagL = el(gRef, 'text', { 'font-size': 8.5, fill: st.point_color });
+    var refTagR = el(gRef, 'text', { 'font-size': 8.5, fill: st.point_color });
+    var refTitle = el(gRef, 'title', {}, '左栏输入的高度与速度（不随截线变化）');
 
     /* 图例只有一条（截图线），文字要随拖动更新，所以自己建、留个引用。 */
     var legBox = html(host, 'div', 'm2d-legend', null);
@@ -1002,36 +1010,60 @@
       tag(lblR, panes[1], aR, pR);
       legTxt.textContent = 'q = ' + M.fmt(q, 0.1) + ' kPa（与图1 截线同一条）';
 
-      /* 参考高度处的环：速度/马赫都从截线曲线上取（不在曲线上 = 数据异常，直接藏掉）。 */
-      var altRef = (model.ref && model.ref.alt_km !== null) ? model.ref.alt_km : null;
-      function putRing(ring, dot, pane, ax, pts) {
-        if (altRef === null || !pts.length) {
-          ring.setAttribute('r', 0); dot.setAttribute('r', 0);
-          return null;
-        }
-        var v = M.interpY(pts, altRef);
-        if (v === null || !isFinite(v)) {
-          ring.setAttribute('r', 0); dot.setAttribute('r', 0);
-          return null;
-        }
-        var p = M.project(pane, ax, v, altRef);
-        ring.setAttribute('r', 4.2);
-        ring.setAttribute('cx', p.x); ring.setAttribute('cy', p.y);
-        dot.setAttribute('r', 1.3);
-        dot.setAttribute('cx', p.x); dot.setAttribute('cy', p.y);
-        return v;
+      /* 左栏输入点（用户 2026-12-07 口径）：位置**只由左侧输入框的高度与速度决定**，
+       与截线那条曲线是两回事 —— 截线动压 q 与左栏 (h, v) 对应的 q = ½ρv² 通常是不同的两个值，
+       所以这个点该落在 (v, h) 与 (M, h) 上，而不是被贴到曲线上。
+       左栏一改就重画（app.js 的 sp-alt / sp-vm0 监听 → manRender → 这里重新落点）。 */
+    function putRef(ring, dot, pane, ax, x, y) {
+      if (x === null || y === null || !isFinite(x) || !isFinite(y)) {
+        ring.setAttribute('r', 0); dot.setAttribute('r', 0);
+        return null;
       }
-      var vRef = putRing(refL, refDotL, panes[0], aL, pL);
-      var mRef = putRing(refR, refDotR, panes[1], aR, pR);
-      if (vRef === null) {
-        footRef.textContent = '';
-      } else {
-        var refTxt = '空心环 = 截线在参考高度 ' + M.fmt(altRef, 1) + ' km 处';
-        refTxt += '（v=' + M.fmt(vRef, 0) + ' km/h';
-        if (mRef !== null) { refTxt += ' / M=' + M.fmt(mRef, 2); }
-        refTxt += '）。';
-        footRef.textContent = refTxt;
+      /* 左栏的速度/高度可能落在**本图画区之外**（画区按截线那条曲线定）。
+         这时把点夹到边框上并留一个箭头，别让它悄悄消失 —— 消失比越界更误导。 */
+      var xl = ax.xlim, yl = ax.ylim;
+      var outX = (x < xl[0] || x > xl[1]);
+      var outY = (y < yl[0] || y > yl[1]);
+      var xs = clamp(x, xl[0], xl[1]), ys = clamp(y, yl[0], yl[1]);
+      var p = M.project(pane, ax, xs, ys);
+      ring.setAttribute('r', 4.6);
+      ring.setAttribute('cx', p.x); ring.setAttribute('cy', p.y);
+      dot.setAttribute('r', 1.5);
+      dot.setAttribute('cx', p.x); dot.setAttribute('cy', p.y);
+      var mark = el(gRef, 'text', { x: p.x, y: p.y + 3.4, 'text-anchor': 'middle',
+                                    fill: st.point_color, 'font-size': 9 });
+      mark.textContent = (outX || outY) ? ((outX ? (x > xl[1] ? '\u2192' : '\u2190') : '') +
+                                           (outY ? (y > yl[1] ? '\u2191' : '\u2193') : '')) : '';
+      if (outX || outY) { ring.setAttribute('r', 6.2); ring.setAttribute('stroke-dasharray', '3 2'); }
+      return p;
+    }
+    var refAlt = model.ref ? model.ref.alt_km : null;
+    var pRefL = putRef(refL, refDotL, panes[0], aL, model.ref ? model.ref.speed_kmh : null, refAlt);
+    var pRefR = putRef(refR, refDotR, panes[1], aR, model.ref ? model.ref.mach : null, refAlt);
+    [["L", pRefL], ["R", pRefR]].forEach(function (pair) {
+      var tag = (pair[0] === "L") ? refTagL : refTagR;
+      var p = pair[1];
+      if (!p) { tag.textContent = ''; return; }
+      var flip = p.x > (pair[0] === "L" ? panes[0] : panes[1]).x +
+                 (pair[0] === "L" ? panes[0] : panes[1]).w - 74;
+      tag.setAttribute('x', p.x + (flip ? -8 : 8));
+      tag.setAttribute('y', p.y - 7);
+      tag.setAttribute('text-anchor', flip ? 'end' : 'start');
+      tag.textContent = (pair[0] === "L")
+        ? ('左栏 ' + M.fmt(model.ref.speed_kmh, 0.1) + ' km/h')
+        : ('左栏 M=' + M.fmt(model.ref.mach, 0.01));
+    });
+    if (pRefL || pRefR) {
+      var refTxt = '圆环 = 左栏输入的高度 ' + M.fmt(refAlt, 1) + ' km';
+      if (model.ref && model.ref.speed_kmh !== null) {
+        refTxt += ' / ' + M.fmt(model.ref.speed_kmh, 0.1) + ' km/h';
       }
+      refTxt += '（q≈' + M.fmt(model.ref ? model.ref.q_kpa : null, 0.1) + ' kPa）；'
+              + '它不在截线曲线上是正常的 —— 截线动压与左栏动压是两个值。';
+      footRef.textContent = refTxt;
+    } else {
+      footRef.textContent = '';
+    }
     }
     M._qaxApply = applyQ;
     applyQ(M.qCutValue(data));
