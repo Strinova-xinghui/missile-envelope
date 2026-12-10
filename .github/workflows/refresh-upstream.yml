@@ -12,9 +12,11 @@
 name: refresh-upstream
 on:
   schedule:
-    # 每小时第 17 分探一次上游版本（10 B）；版本没变就早退（约 20 s），
-    # 变了才真算 —— 这就是"上游一更新就触发"。
-    - cron: "17 * * * *"
+    # 2026-12-10：GitHub 对个人公开仓的 schedule 是 best-effort（实测每小时 1 条 cron 在
+    # 71 小时里只跑 6 次），所以**同一小时内排 6 个槽**（每 10 分钟一个），用来提高命中率；
+    # 版本没变时每次只是早退（约 20~60 s，公开仓 Actions 分钟不计费）。
+    # 注意：GitHub 仍可能延迟/跳过某些槽位，不保证整点。
+    - cron: "7,17,27,37,47,57 * * * *"
   workflow_dispatch:
     inputs:
       force:
