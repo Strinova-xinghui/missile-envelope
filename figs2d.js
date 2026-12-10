@@ -413,9 +413,25 @@
   function dots(svg, items, axis, rect, st) {
     items.forEach(function (it) {
       var p = F.project(rect, axis, +it.x, +it.y);
-      el(svg, 'circle', { cx: p.x, cy: p.y, r: st.point_r, fill: it.color,
-                          stroke: '#ffffff', 'stroke-width': 0.9 });
-      el(svg, 'title', {}, it.title || it.label);
+      // ⚠ 2026-12-10：标题必须挂在**各自的圆点**上。旧写法把 <title> 追加到 <svg> 根下，
+      // 浏览器只把第一个当整张 SVG 的名字 —— 悬停任何位置（包括框外空白）都弹同一个标签，
+      // 也就是用户截图里"鼠标放下去显示的不是这个点"的那个 bug。
+      var g = el(svg, 'g', { 'class': 'pt', 'data-key': String(it.key) });
+      var c = el(g, 'circle', { cx: p.x, cy: p.y, r: st.point_r, fill: it.color,
+                                stroke: '#ffffff', 'stroke-width': 0.9 });
+      el(c, 'title', {}, it.title || it.label);
+      if (c.addEventListener) {
+        var r0 = st.point_r, r1 = r0 + 2.0;
+        c.addEventListener('pointerenter', function () {
+          c.setAttribute('r', r1);
+          c.setAttribute('stroke-width', '1.8');
+        });
+        c.addEventListener('pointerleave', function () {
+          c.setAttribute('r', r0);
+          c.setAttribute('stroke-width', '0.9');
+        });
+      }
+      if (g.style) { g.style.cursor = 'pointer'; }
     });
   }
 
