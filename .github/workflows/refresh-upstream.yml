@@ -168,6 +168,16 @@ jobs:
                    len(m["tracks"]), len(by_key)))
           PY
 
+      - name: 归档当前版本到 versions/<tag>（按版本的历史，随站点发布）
+        if: steps.gate.outputs.skip != '1'
+        working-directory: src
+        run: |
+          # 这一步把本轮产物快照成 versions/<tag>/{catalog,maneuver,meta}.json，
+          # 并更新 versions/index.json；refresh_site 的 sync 会保留 versions/（KEEP_TOP）。
+          # 历史版本由 scripts/backfill_versions.py 另行回填，一版一目录、只增不改。
+          python scripts/archive_version.py --tag "${{ steps.probe.outputs.version }}" \
+            --out "$GITHUB_WORKSPACE/gh/versions/${{ steps.probe.outputs.version }}"
+
       - name: 建站 + 镜像到 gh-pages（保留 .github/ 与 .git）
         if: steps.gate.outputs.skip != '1'
         working-directory: src
