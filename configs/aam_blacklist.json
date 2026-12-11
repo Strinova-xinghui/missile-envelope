@@ -1,0 +1,16 @@
+{
+ "_readme": [
+  "黑名单：AAM **默认放行**，这里只写例外（用户 2026-12-05 口径）。",
+  "一条 = {native, reason}；reason 必填 —— 没有理由的排除半年后没人知道为什么。",
+  "native 允许结尾一个星号做族匹配，如 su_r_60*。",
+  "改完跑：python scripts/build_aam_candidates.py --ref <tag>（会重生成 configs/aam_candidates.json 并逐枚验算）。",
+  "注意：这里排的是**能不能进候选（能不能算坐标）**，不是「能不能打弹道」—— 后者由内核的 unsupported() 自己拒。"
+ ],
+ "schema": 1,
+ "entries": [
+  {
+   "native": "uk_fireflash",
+   "reason": "推进段用的是 propulsion0.impulseN.massEnd 编码（不是 massLost）；内核 Engine 明确不认这组字段（Unsupported propulsion impulse fields），mapping 也无法据此算装药 —— 是数据写法没被建模，不是漏名单"
+  }
+ ]
+}

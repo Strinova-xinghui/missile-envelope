@@ -1,0 +1,2644 @@
+{
+ "matched": {
+  "AAM-4": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/jp_aam4.blkx",
+   "native": "jp_aam4",
+   "bullet_name": "jp_aam4",
+   "sub": "rocketguns",
+   "mass": 222.0,
+   "caliber_m": 0.203,
+   "length_m": 3.667,
+   "confidence": "exact",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "AIM-54A Phoenix": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim_54a.blkx",
+   "native": "us_aim_54a",
+   "bullet_name": "us_aim_54a",
+   "sub": "rocketguns",
+   "mass": 446.562,
+   "caliber_m": 0.381,
+   "length_m": 3.96,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "AIM-54B Phoenix": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim_54b.blkx",
+   "native": "us_aim_54b",
+   "bullet_name": "us_aim_54b",
+   "sub": "rocketguns",
+   "mass": 446.562,
+   "caliber_m": 0.381,
+   "length_m": 3.96,
+   "confidence": "exact",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "AIM-54C Phoenix": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim_54c.blkx",
+   "native": "us_aim_54c",
+   "bullet_name": "us_aim_54c",
+   "sub": "rocketguns",
+   "mass": 446.788,
+   "caliber_m": 0.381,
+   "length_m": 3.96,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "AIM-54C+ Phoenix": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim_54c.blkx",
+   "native": "us_aim_54c",
+   "bullet_name": "us_aim_54c",
+   "sub": "rocketguns",
+   "mass": 446.788,
+   "caliber_m": 0.381,
+   "length_m": 3.96,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "AIM-120A AMRAAM": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim_120a.blkx",
+   "native": "us_aim_120a",
+   "bullet_name": "us_aim_120a",
+   "sub": "rocketguns",
+   "mass": 156.4894,
+   "caliber_m": 0.1778,
+   "length_m": 3.66,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "AIM-120B AMRAAM": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim_120b.blkx",
+   "native": "us_aim_120b",
+   "bullet_name": "us_aim_120b",
+   "sub": "rocketguns",
+   "mass": 156.4894,
+   "caliber_m": 0.1778,
+   "length_m": 3.66,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "AIM-120C-5 AMRAAM": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim_120c_5.blkx",
+   "native": "us_aim_120c_5",
+   "bullet_name": "us_aim_120c_5",
+   "sub": "rocketguns",
+   "mass": 161.4789,
+   "caliber_m": 0.1778,
+   "length_m": 3.66,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "AIM-120C-7 AMRAAM": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim_120c_7.blkx",
+   "native": "us_aim_120c_7",
+   "bullet_name": "us_aim_120c_7",
+   "sub": "rocketguns",
+   "mass": 161.4789,
+   "caliber_m": 0.1778,
+   "length_m": 3.66,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "AIM-120D AMRAAM": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim_120d.blkx",
+   "native": "us_aim_120d",
+   "bullet_name": "us_aim_120d",
+   "sub": "rocketguns",
+   "mass": 162.3861,
+   "caliber_m": 0.1778,
+   "length_m": 3.66,
+   "confidence": "exact",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "Derby": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/il_derby.blkx",
+   "native": "il_derby",
+   "bullet_name": "il_derby",
+   "sub": "rocketguns",
+   "mass": 118.0,
+   "caliber_m": 0.16,
+   "length_m": 3.62,
+   "confidence": "exact",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "Fakour 90": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/ir_fakour_90.blkx",
+   "native": "ir_fakour_90",
+   "bullet_name": "ir_fakour_90",
+   "sub": "rocketguns",
+   "mass": 637.2973,
+   "caliber_m": 0.37,
+   "length_m": 4.25,
+   "confidence": "exact",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "Flz.Lwf. LL AIM-120 B": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim_120b.blkx",
+   "native": "us_aim_120b",
+   "bullet_name": "us_aim_120b",
+   "sub": "rocketguns",
+   "mass": 156.4894,
+   "caliber_m": 0.1778,
+   "length_m": 3.66,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "Flz.Lwf. LL AIM-120 C-5": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim_120c_5.blkx",
+   "native": "us_aim_120c_5",
+   "bullet_name": "us_aim_120c_5",
+   "sub": "rocketguns",
+   "mass": 161.4789,
+   "caliber_m": 0.1778,
+   "length_m": 3.66,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "MICA EM": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/fr_mica_em.blkx",
+   "native": "fr_mica_em",
+   "bullet_name": "fr_mica_em",
+   "sub": "rocketguns",
+   "mass": 112.0,
+   "caliber_m": 0.16,
+   "length_m": 3.1,
+   "confidence": "exact",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "PL-12": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/cn_pl12.blkx",
+   "native": "cn_pl12",
+   "bullet_name": "cn_pl12",
+   "sub": "rocketguns",
+   "mass": 198.0,
+   "caliber_m": 0.203,
+   "length_m": 3.934,
+   "confidence": "exact",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "PL-12A": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/cn_pl12a.blkx",
+   "native": "cn_pl12a",
+   "bullet_name": "cn_pl12a",
+   "sub": "rocketguns",
+   "mass": 214.0,
+   "caliber_m": 0.203,
+   "length_m": 3.934,
+   "confidence": "exact",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "PL-15": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/cn_pl15.blkx",
+   "native": "cn_pl15",
+   "bullet_name": "cn_pl15",
+   "sub": "rocketguns",
+   "mass": 210.0,
+   "caliber_m": 0.203,
+   "length_m": 3.996,
+   "confidence": "exact",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "R-77": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_77.blkx",
+   "native": "su_r_77",
+   "bullet_name": "su_r_77",
+   "sub": "rocketguns",
+   "mass": 175.0,
+   "caliber_m": 0.2,
+   "length_m": 3.6,
+   "confidence": "exact",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "R-77-1": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_77_1.blkx",
+   "native": "su_r_77_1",
+   "bullet_name": "su_r_77_1",
+   "sub": "rocketguns",
+   "mass": 190.0,
+   "caliber_m": 0.2,
+   "length_m": 3.71,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "R-Darter": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/r_darter.blkx",
+   "native": "r_darter",
+   "bullet_name": "r_darter",
+   "sub": "rocketguns",
+   "mass": 120.0,
+   "caliber_m": 0.16,
+   "length_m": 3.62,
+   "confidence": "exact",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "RB 99": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/swd_rb99.blkx",
+   "native": "swd_rb99",
+   "bullet_name": "swd_rb99",
+   "sub": "rocketguns",
+   "mass": 156.4894,
+   "caliber_m": 0.1778,
+   "length_m": 3.66,
+   "confidence": "exact",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "RVV-AE": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_rvv_ae.blkx",
+   "native": "su_rvv_ae",
+   "bullet_name": "su_rvv_ae",
+   "sub": "rocketguns",
+   "mass": 175.0,
+   "caliber_m": 0.2,
+   "length_m": 3.6,
+   "confidence": "exact",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "RVV-SD": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_rvv_sd.blkx",
+   "native": "su_rvv_sd",
+   "bullet_name": "su_r_77_1",
+   "sub": "rocketguns",
+   "mass": 190.0,
+   "caliber_m": 0.2,
+   "length_m": 3.71,
+   "confidence": "exact",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "SD-10A": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/cn_sd10a.blkx",
+   "native": "cn_sd10a",
+   "bullet_name": "cn_sd10a",
+   "sub": "rocketguns",
+   "mass": 198.0,
+   "caliber_m": 0.203,
+   "length_m": 3.934,
+   "confidence": "exact",
+   "pages": [
+    "AAM (ARH)"
+   ]
+  },
+  "AIM-4A Falcon": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/rs_salgr_m_16d.blkx",
+   "native": "rs_salgr_m_16d",
+   "bullet_name": "rs_salgr_m_16d",
+   "sub": "rocketguns",
+   "mass": 57.0,
+   "caliber_m": 0.128,
+   "length_m": 2.2,
+   "confidence": "guess-ambiguous",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "AIM-4F Super Falcon": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim4f_falcon.blkx",
+   "native": "us_aim4f_falcon",
+   "bullet_name": "us_aim4f_falcon",
+   "sub": "rocketguns",
+   "mass": 68.91882,
+   "caliber_m": 0.168656,
+   "length_m": 2.193671,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "AIM-7C Sparrow": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim7c_sparrow.blkx",
+   "native": "us_aim7c_sparrow",
+   "bullet_name": "us_aim7c_sparrow",
+   "sub": "rocketguns",
+   "mass": 176.4474,
+   "caliber_m": 0.2032,
+   "length_m": 3.6676,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "AIM-7D Sparrow": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim7d_sparrow.blkx",
+   "native": "us_aim7d_sparrow",
+   "bullet_name": "us_aim7d_sparrow",
+   "sub": "rocketguns",
+   "mass": 182.34,
+   "caliber_m": 0.2032,
+   "length_m": 3.6676,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "AIM-7E Sparrow": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim7e_sparrow.blkx",
+   "native": "us_aim7e_sparrow",
+   "bullet_name": "us_aim7e_sparrow",
+   "sub": "rocketguns",
+   "mass": 195.9519,
+   "caliber_m": 0.2032,
+   "length_m": 3.6676,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "AIM-7E-2 (DF) Sparrow": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim7e2_dogfight_sparrow.blkx",
+   "native": "us_aim7e2_dogfight_sparrow",
+   "bullet_name": "us_aim7e2_dogfight_sparrow",
+   "sub": "rocketguns",
+   "mass": 193.7,
+   "caliber_m": 0.2032,
+   "length_m": 3.6676,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "AIM-7F Sparrow": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim7f_sparrow.blkx",
+   "native": "us_aim7f_sparrow",
+   "bullet_name": "us_aim7f_sparrow",
+   "sub": "rocketguns",
+   "mass": 231.3321,
+   "caliber_m": 0.2032,
+   "length_m": 3.6676,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (SARH)",
+    "AAM (SARH)",
+    "AAM (SARH)"
+   ]
+  },
+  "AIM-7M Sparrow": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim7m_sparrow.blkx",
+   "native": "us_aim7m_sparrow",
+   "bullet_name": "us_aim7m_sparrow",
+   "sub": "rocketguns",
+   "mass": 231.3321,
+   "caliber_m": 0.2032,
+   "length_m": 3.6676,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (SARH)",
+    "AAM (SARH)",
+    "AAM (SARH)",
+    "AAM (SARH)",
+    "AAM (SARH)"
+   ]
+  },
+  "AIM-7P Sparrow": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim7p_sparrow_fa_18.blkx",
+   "native": "us_aim7p_sparrow_fa_18",
+   "bullet_name": "us_aim7p_sparrow",
+   "sub": "rocketguns",
+   "mass": 231.3321,
+   "caliber_m": 0.2032,
+   "length_m": 3.6676,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "AIM-9C Sidewinder": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim9c_sidewinder.blkx",
+   "native": "us_aim9c_sidewinder",
+   "bullet_name": "us_aim9c_sidewinder",
+   "sub": "rocketguns",
+   "mass": 95.2544,
+   "caliber_m": 0.127,
+   "length_m": 3.023,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "AIM-26B Falcon": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim_26b.blkx",
+   "native": "us_aim_26b",
+   "bullet_name": null,
+   "sub": "rocketguns",
+   "mass": 117.3081,
+   "caliber_m": 0.28956,
+   "length_m": 2.159,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "Aspide-1A": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/it_aspide_1a.blkx",
+   "native": "it_aspide_1a",
+   "bullet_name": "il_aspide_1a",
+   "sub": "rocketguns",
+   "mass": 230.0,
+   "caliber_m": 0.2032,
+   "length_m": 3.7,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "Flz.Lwf. LL 64/79 Falco": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/sws_flz_lwf_ll_64.blkx",
+   "native": "sws_flz_lwf_ll_64",
+   "bullet_name": null,
+   "sub": "rocketguns",
+   "mass": 117.3081,
+   "caliber_m": 0.28956,
+   "length_m": 2.159,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "PL-11": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/cn_pl11.blkx",
+   "native": "cn_pl11",
+   "bullet_name": "cn_pl11",
+   "sub": "rocketguns",
+   "mass": 230.0,
+   "caliber_m": 0.2032,
+   "length_m": 3.7,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "R511": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/fr_r_511_matra.blkx",
+   "native": "fr_r_511_matra",
+   "bullet_name": "fr_r_511_matra",
+   "sub": "rocketguns",
+   "mass": 172.5,
+   "caliber_m": 0.263,
+   "length_m": 3.28,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "R530": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/fr_r_530_matra_ir.blkx",
+   "native": "fr_r_530_matra_ir",
+   "bullet_name": "fr_r_530_matra_ir",
+   "sub": "rocketguns",
+   "mass": 193.5,
+   "caliber_m": 0.263,
+   "length_m": 3.28,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "R-3R": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_3r.blkx",
+   "native": "su_r_3r",
+   "bullet_name": "su_r3r",
+   "sub": "rocketguns",
+   "mass": 75.3,
+   "caliber_m": 0.127,
+   "length_m": 2.83,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "R-23R": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_23r.blkx",
+   "native": "su_r_23r",
+   "bullet_name": "su_r23r",
+   "sub": "rocketguns",
+   "mass": 223.0,
+   "caliber_m": 0.2,
+   "length_m": 4.46,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "R-24R": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_24r.blkx",
+   "native": "su_r_24r",
+   "bullet_name": "su_r_24r",
+   "sub": "rocketguns",
+   "mass": 244.0,
+   "caliber_m": 0.2,
+   "length_m": 4.487,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "R-27ER": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_27er.blkx",
+   "native": "su_r_27er",
+   "bullet_name": "su_r_27er",
+   "sub": "rocketguns",
+   "mass": 350.0,
+   "caliber_m": 0.26,
+   "length_m": 4.7,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "R-27ER1": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_27er1.blkx",
+   "native": "su_r_27er1",
+   "bullet_name": "su_r_27er1",
+   "sub": "rocketguns",
+   "mass": 350.0,
+   "caliber_m": 0.26,
+   "length_m": 4.7,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "R-27R": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_27r.blkx",
+   "native": "su_r_27r",
+   "bullet_name": "su_r_27r",
+   "sub": "rocketguns",
+   "mass": 253.0,
+   "caliber_m": 0.23,
+   "length_m": 4.0,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "R-27R1": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_27r1.blkx",
+   "native": "su_r_27r1",
+   "bullet_name": "su_r_27r1",
+   "sub": "rocketguns",
+   "mass": 253.0,
+   "caliber_m": 0.23,
+   "length_m": 4.0,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "R-40RD": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_40rd.blkx",
+   "native": "su_r_40rd",
+   "bullet_name": "su_r_40rd",
+   "sub": "rocketguns",
+   "mass": 465.0,
+   "caliber_m": 0.3,
+   "length_m": 6.231,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "R-98MR": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_98mr.blkx",
+   "native": "su_r_98mr",
+   "bullet_name": "su_r_98mr",
+   "sub": "rocketguns",
+   "mass": 301.0,
+   "caliber_m": 0.275,
+   "length_m": 4.25,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "RB 27": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/swd_rb27.blkx",
+   "native": "swd_rb27",
+   "bullet_name": null,
+   "sub": "rocketguns",
+   "mass": 117.3081,
+   "caliber_m": 0.28956,
+   "length_m": 2.159,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "RB 71": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/swd_rb71.blkx",
+   "native": "swd_rb71",
+   "bullet_name": "swd_rb71",
+   "sub": "rocketguns",
+   "mass": 195.04,
+   "caliber_m": 0.2032,
+   "length_m": 3.6676,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "Sedjil": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/ir_sedjil.blkx",
+   "native": "ir_sedjil",
+   "bullet_name": "ir_sedjil",
+   "sub": "rocketguns",
+   "mass": 625.0,
+   "caliber_m": 0.37,
+   "length_m": 5.08,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "Skyflash": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/uk_skyflash_aim_7.blkx",
+   "native": "uk_skyflash_aim_7",
+   "bullet_name": "uk_skyflash_aim_7",
+   "sub": "rocketguns",
+   "mass": 195.04,
+   "caliber_m": 0.2032,
+   "length_m": 3.6676,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "Skyflash (DF)": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/uk_skyflash_aim_7.blkx",
+   "native": "uk_skyflash_aim_7",
+   "bullet_name": "uk_skyflash_aim_7",
+   "sub": "rocketguns",
+   "mass": 195.04,
+   "caliber_m": 0.2032,
+   "length_m": 3.6676,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)",
+    "AAM (SARH)"
+   ]
+  },
+  "Skyflash SuperTEMP": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/uk_skyflash_temp.blkx",
+   "native": "uk_skyflash_temp",
+   "bullet_name": "uk_skyflash_temp",
+   "sub": "rocketguns",
+   "mass": 208.2,
+   "caliber_m": 0.2032,
+   "length_m": 3.6676,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "Super 530D": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/fr_matra_super_530d.blkx",
+   "native": "fr_matra_super_530d",
+   "bullet_name": "fr_matra_super_530d",
+   "sub": "rocketguns",
+   "mass": 270.0,
+   "caliber_m": 0.263,
+   "length_m": 3.8,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)"
+   ]
+  },
+  "Super 530F": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/fr_matra_super_530f.blkx",
+   "native": "fr_matra_super_530f",
+   "bullet_name": "fr_matra_super_530f",
+   "sub": "rocketguns",
+   "mass": 245.0,
+   "caliber_m": 0.263,
+   "length_m": 3.54,
+   "confidence": "exact",
+   "pages": [
+    "AAM (SARH)",
+    "AAM (SARH)"
+   ]
+  },
+  "9M39V Igla-V": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_9m39.blkx",
+   "native": "su_9m39",
+   "bullet_name": "su_9M39",
+   "sub": "rocketguns",
+   "mass": 10.6,
+   "caliber_m": 0.0722,
+   "length_m": 1.68,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "9M336 Verba": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_9m336.blkx",
+   "native": "su_9m336",
+   "bullet_name": "su_9M336",
+   "sub": "rocketguns",
+   "mass": 11.7,
+   "caliber_m": 0.0722,
+   "length_m": 1.635,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "9M342 Igla-S": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_9m342.blkx",
+   "native": "su_9m342",
+   "bullet_name": "su_9M342",
+   "sub": "rocketguns",
+   "mass": 11.7,
+   "caliber_m": 0.0722,
+   "length_m": 1.635,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)",
+    "SAM (IR)"
+   ]
+  },
+  "AAM-3": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/jp_aam3.blkx",
+   "native": "jp_aam3",
+   "bullet_name": "jp_aam3",
+   "sub": "rocketguns",
+   "mass": 91.0,
+   "caliber_m": 0.127,
+   "length_m": 3.02,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "AIM-9L Sidewinder": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim9l_sidewinder.blkx",
+   "native": "us_aim9l_sidewinder",
+   "bullet_name": "us_aim9l_sidewinder",
+   "sub": "rocketguns",
+   "mass": 84.46,
+   "caliber_m": 0.127,
+   "length_m": 2.85,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "AIM-9L/I Sidewinder": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim9l_i_sidewinder.blkx",
+   "native": "us_aim9l_i_sidewinder",
+   "bullet_name": "us_aim9l_i_sidewinder",
+   "sub": "rocketguns",
+   "mass": 84.46,
+   "caliber_m": 0.127,
+   "length_m": 2.85,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "AIM-9L/I-1 Sidewinder": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim9l_i_1_sidewinder.blkx",
+   "native": "us_aim9l_i_1_sidewinder",
+   "bullet_name": "us_aim9l_i_1_sidewinder",
+   "sub": "rocketguns",
+   "mass": 84.46,
+   "caliber_m": 0.127,
+   "length_m": 2.85,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "AIM-9M Sidewinder": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim9m_sidewinder.blkx",
+   "native": "us_aim9m_sidewinder",
+   "bullet_name": "us_aim9m_sidewinder",
+   "sub": "rocketguns",
+   "mass": 84.46,
+   "caliber_m": 0.127,
+   "length_m": 2.85,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "AIM-9P-4 Sidewinder": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim9p4_sidewinder.blkx",
+   "native": "us_aim9p4_sidewinder",
+   "bullet_name": "us_aim9p4_sidewinder",
+   "sub": "rocketguns",
+   "mass": 76.93,
+   "caliber_m": 0.127,
+   "length_m": 3.05,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "AIM-92A ATAS": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_fim-92b.blkx",
+   "native": "us_fim-92b",
+   "bullet_name": "us_fim-92b",
+   "sub": "rocketguns",
+   "mass": 10.1,
+   "caliber_m": 0.07,
+   "length_m": 1.52,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "Flz.Lwf. LL 63/90": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/sws_flz_lwf_63_90.blkx",
+   "native": "sws_flz_lwf_63_90",
+   "bullet_name": "sws_flz_lwf_63_90",
+   "sub": "rocketguns",
+   "mass": 76.93,
+   "caliber_m": 0.127,
+   "length_m": 3.05,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "MAA-1 Piranha": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/127mm_tc_1l_rocket_launcher_user_cannon.blkx",
+   "native": "127mm_tc_1l_rocket_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 90.0,
+   "caliber_m": 0.127,
+   "length_m": 3.0,
+   "confidence": "likely",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "SATCP Mistral": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/atam_mistral.blkx",
+   "native": "atam_mistral",
+   "bullet_name": null,
+   "sub": "rocketguns",
+   "mass": 18.7,
+   "caliber_m": 0.09,
+   "length_m": 1.86,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)",
+    "SAM (IR)"
+   ]
+  },
+  "PL-5C": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_pl5c.blkx",
+   "native": "su_pl5c",
+   "bullet_name": "su_pl5c",
+   "sub": "rocketguns",
+   "mass": 84.5,
+   "caliber_m": 0.127,
+   "length_m": 2.892,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "PL-5EII": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_pl5e2.blkx",
+   "native": "su_pl5e2",
+   "bullet_name": "pl_5e2",
+   "sub": "rocketguns",
+   "mass": 83.0,
+   "caliber_m": 0.127,
+   "length_m": 2.892,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "PL-8": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_pl8.blkx",
+   "native": "su_pl8",
+   "bullet_name": "su_pl8",
+   "sub": "rocketguns",
+   "mass": 121.0,
+   "caliber_m": 0.16,
+   "length_m": 2.999,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "PL-8B": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/cn_pl8b.blkx",
+   "native": "cn_pl8b",
+   "bullet_name": "cn_pl8b",
+   "sub": "rocketguns",
+   "mass": 121.0,
+   "caliber_m": 0.16,
+   "length_m": 2.999,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "PL-9": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_pl9.blkx",
+   "native": "su_pl9",
+   "bullet_name": "cn_pl9",
+   "sub": "rocketguns",
+   "mass": 115.0,
+   "caliber_m": 0.157,
+   "length_m": 2.992,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "Python 3": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/il_pyton_3.blkx",
+   "native": "il_pyton_3",
+   "bullet_name": "il_pyton_3",
+   "sub": "rocketguns",
+   "mass": 121.0,
+   "caliber_m": 0.16,
+   "length_m": 2.999,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "Python 4": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/il_pyton_4.blkx",
+   "native": "il_pyton_4",
+   "bullet_name": "il_pyton_4",
+   "sub": "rocketguns",
+   "mass": 105.0,
+   "caliber_m": 0.16,
+   "length_m": 3.0,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "R-23T": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_23t.blkx",
+   "native": "su_r_23t",
+   "bullet_name": "su_r_23t",
+   "sub": "rocketguns",
+   "mass": 215.0,
+   "caliber_m": 0.2,
+   "length_m": 4.16,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "R-24T": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_24t.blkx",
+   "native": "su_r_24t",
+   "bullet_name": "su_r_24t",
+   "sub": "rocketguns",
+   "mass": 237.0,
+   "caliber_m": 0.2,
+   "length_m": 4.194,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "R-27ET": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_27et.blkx",
+   "native": "su_r_27et",
+   "bullet_name": "su_r_27et",
+   "sub": "rocketguns",
+   "mass": 343.0,
+   "caliber_m": 0.26,
+   "length_m": 4.5,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "R-27ET1": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_27et1.blkx",
+   "native": "su_r_27et1",
+   "bullet_name": "su_r_27et1",
+   "sub": "rocketguns",
+   "mass": 343.0,
+   "caliber_m": 0.26,
+   "length_m": 4.5,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "R-27T": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_27t.blkx",
+   "native": "su_r_27t",
+   "bullet_name": "su_r_27t",
+   "sub": "rocketguns",
+   "mass": 245.5,
+   "caliber_m": 0.23,
+   "length_m": 3.7,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "R-27T1": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_27t1.blkx",
+   "native": "su_r_27t1",
+   "bullet_name": "su_r_27t1",
+   "sub": "rocketguns",
+   "mass": 245.5,
+   "caliber_m": 0.23,
+   "length_m": 3.7,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "R-40TD": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_40td.blkx",
+   "native": "su_r_40td",
+   "bullet_name": "su_r_40td",
+   "sub": "rocketguns",
+   "mass": 465.0,
+   "caliber_m": 0.3,
+   "length_m": 5.98,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "R-60M": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_60m.blkx",
+   "native": "su_r_60m",
+   "bullet_name": "su_r_60m",
+   "sub": "rocketguns",
+   "mass": 44.0,
+   "caliber_m": 0.12,
+   "length_m": 2.095,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "R-60MK": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_60mk.blkx",
+   "native": "su_r_60mk",
+   "bullet_name": "su_r_60mk",
+   "sub": "rocketguns",
+   "mass": 44.0,
+   "caliber_m": 0.12,
+   "length_m": 2.095,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "R-73": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_73.blkx",
+   "native": "su_r_73",
+   "bullet_name": "su_r_73",
+   "sub": "rocketguns",
+   "mass": 105.0,
+   "caliber_m": 0.17,
+   "length_m": 2.9,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "R-73E": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_73e.blkx",
+   "native": "su_r_73e",
+   "bullet_name": "su_r_73e",
+   "sub": "rocketguns",
+   "mass": 105.0,
+   "caliber_m": 0.17,
+   "length_m": 2.9,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "R550 Magic 2": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/fr_r_550_magic_2.blkx",
+   "native": "fr_r_550_magic_2",
+   "bullet_name": "fr_r_550_magic_2",
+   "sub": "rocketguns",
+   "mass": 89.0,
+   "caliber_m": 0.157,
+   "length_m": 2.748,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "RB 74": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/swd_rb74.blkx",
+   "native": "swd_rb74",
+   "bullet_name": "swd_rb74",
+   "sub": "rocketguns",
+   "mass": 84.46,
+   "caliber_m": 0.127,
+   "length_m": 2.85,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "AIM-9M(\"RB 74M\")": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/swd_rb74m.blkx",
+   "native": "swd_rb74m",
+   "bullet_name": "swd_rb74m",
+   "sub": "rocketguns",
+   "mass": 84.46,
+   "caliber_m": 0.127,
+   "length_m": 2.85,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "TY-90": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/cn_ty_90.blkx",
+   "native": "cn_ty_90",
+   "bullet_name": "cn_ty_90",
+   "sub": "rocketguns",
+   "mass": 24.0,
+   "caliber_m": 0.09,
+   "length_m": 1.862,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR all-aspect)"
+   ]
+  },
+  "A-91": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/ro_a91.blkx",
+   "native": "ro_a91",
+   "bullet_name": "su_r3s",
+   "sub": "rocketguns",
+   "mass": 75.3,
+   "caliber_m": 0.127,
+   "length_m": 2.838,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "AIM-4C Falcon": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_zuni_wafar_mk24.blkx",
+   "native": "us_zuni_wafar_mk24",
+   "bullet_name": "us_zuni_wafar_mk24",
+   "sub": "rocketguns",
+   "mass": 57.98725,
+   "caliber_m": 0.130175,
+   "length_m": 2.41935,
+   "confidence": "guess",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "AIM-4D Falcon": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim4d_falcon.blkx",
+   "native": "us_aim4d_falcon",
+   "bullet_name": "us_aim4g_falcon",
+   "sub": "rocketguns",
+   "mass": 59.87419,
+   "caliber_m": 0.16256,
+   "length_m": 2.01168,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "AIM-4G Super Falcon": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim4g_falcon.blkx",
+   "native": "us_aim4g_falcon",
+   "bullet_name": "us_aim4g_falcon",
+   "sub": "rocketguns",
+   "mass": 66.22449,
+   "caliber_m": 0.168656,
+   "length_m": 2.0955,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "AIM-9B Sidewinder": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim9b_sidewinder.blkx",
+   "native": "us_aim9b_sidewinder",
+   "bullet_name": "us_aim9b_sidewinder",
+   "sub": "rocketguns",
+   "mass": 74.38915,
+   "caliber_m": 0.127,
+   "length_m": 2.8321,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "AIM-9B FGW. 2 Sidewinder": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim9b_fgw_2_sidewinder.blkx",
+   "native": "us_aim9b_fgw_2_sidewinder",
+   "bullet_name": "us_aim9b_fgw_2_sidewinder",
+   "sub": "rocketguns",
+   "mass": 77.55,
+   "caliber_m": 0.127,
+   "length_m": 2.8321,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "AIM-9D Sidewinder": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim9d_sidewinder.blkx",
+   "native": "us_aim9d_sidewinder",
+   "bullet_name": "us_aim9d_sidewinder",
+   "sub": "rocketguns",
+   "mass": 88.45,
+   "caliber_m": 0.127,
+   "length_m": 3.0,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "AIM-9E Sidewinder": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim9e_sidewinder.blkx",
+   "native": "us_aim9e_sidewinder",
+   "bullet_name": "us_aim9e_sidewinder",
+   "sub": "rocketguns",
+   "mass": 76.43,
+   "caliber_m": 0.127,
+   "length_m": 3.0,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "AIM-9G Sidewinder": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim9g_sidewinder.blkx",
+   "native": "us_aim9g_sidewinder",
+   "bullet_name": "us_aim9g_sidewinder",
+   "sub": "rocketguns",
+   "mass": 88.45,
+   "caliber_m": 0.127,
+   "length_m": 3.0,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "AIM-9H Sidewinder": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim9h_sidewinder.blkx",
+   "native": "us_aim9h_sidewinder",
+   "bullet_name": "us_aim9h_sidewinder",
+   "sub": "rocketguns",
+   "mass": 88.45,
+   "caliber_m": 0.127,
+   "length_m": 3.0,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "AIM-9J Sidewinder": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim9j_sidewinder.blkx",
+   "native": "us_aim9j_sidewinder",
+   "bullet_name": "us_aim9j_sidewinder",
+   "sub": "rocketguns",
+   "mass": 76.93,
+   "caliber_m": 0.127,
+   "length_m": 3.05,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "AIM-9N Sidewinder": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim9n_sidewinder.blkx",
+   "native": "us_aim9n_sidewinder",
+   "bullet_name": "us_aim9n_sidewinder",
+   "sub": "rocketguns",
+   "mass": 76.93,
+   "caliber_m": 0.127,
+   "length_m": 3.05,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "AIM-9P-1 Sidewinder": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim9p_sidewinder.blkx",
+   "native": "us_aim9p_sidewinder",
+   "bullet_name": "us_aim9p_sidewinder",
+   "sub": "rocketguns",
+   "mass": 76.93,
+   "caliber_m": 0.127,
+   "length_m": 3.05,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "Firestreak": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/uk_firestreak.blkx",
+   "native": "uk_firestreak",
+   "bullet_name": "uk_firestreak",
+   "sub": "rocketguns",
+   "mass": 136.0,
+   "caliber_m": 0.222,
+   "length_m": 3.18,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "Flz.Lwf. LL 63": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/sws_flz_lwf_63.blkx",
+   "native": "sws_flz_lwf_63",
+   "bullet_name": "sws_flz_lwf_63",
+   "sub": "rocketguns",
+   "mass": 74.38915,
+   "caliber_m": 0.127,
+   "length_m": 2.8321,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "Flz.Lwf. LL 63/75": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/sws_flz_lwf_63_75.blkx",
+   "native": "sws_flz_lwf_63_75",
+   "bullet_name": "sws_flz_lwf_63_75",
+   "sub": "rocketguns",
+   "mass": 76.43,
+   "caliber_m": 0.127,
+   "length_m": 3.0,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "Flz.Lwf. LL 63/80": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/sws_flz_lwf_63_80.blkx",
+   "native": "sws_flz_lwf_63_80",
+   "bullet_name": "sws_flz_lwf_63_80",
+   "sub": "rocketguns",
+   "mass": 76.93,
+   "caliber_m": 0.127,
+   "length_m": 3.05,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "PL-2": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_pl2.blkx",
+   "native": "su_pl2",
+   "bullet_name": "su_pl2",
+   "sub": "rocketguns",
+   "mass": 75.3,
+   "caliber_m": 0.127,
+   "length_m": 2.838,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "PL-5B": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_pl5b.blkx",
+   "native": "su_pl5b",
+   "bullet_name": "su_pl5b",
+   "sub": "rocketguns",
+   "mass": 84.5,
+   "caliber_m": 0.127,
+   "length_m": 2.892,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "PL-7": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_pl7.blkx",
+   "native": "su_pl7",
+   "bullet_name": "su_pl7",
+   "sub": "rocketguns",
+   "mass": 89.0,
+   "caliber_m": 0.157,
+   "length_m": 2.748,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "R530E": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/fr_r_530_matra_ir.blkx",
+   "native": "fr_r_530_matra_ir",
+   "bullet_name": "fr_r_530_matra_ir",
+   "sub": "rocketguns",
+   "mass": 193.5,
+   "caliber_m": 0.263,
+   "length_m": 3.28,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "R550 Magic 1": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/fr_r_550_magic.blkx",
+   "native": "fr_r_550_magic",
+   "bullet_name": "fr_r_550_magic",
+   "sub": "rocketguns",
+   "mass": 89.0,
+   "caliber_m": 0.157,
+   "length_m": 2.748,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "R-3S": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/ro_a91.blkx",
+   "native": "ro_a91",
+   "bullet_name": "su_r3s",
+   "sub": "rocketguns",
+   "mass": 75.3,
+   "caliber_m": 0.127,
+   "length_m": 2.838,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "R-13M": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_13m.blkx",
+   "native": "su_r_13m",
+   "bullet_name": "su_r13m",
+   "sub": "rocketguns",
+   "mass": 87.7,
+   "caliber_m": 0.127,
+   "length_m": 2.83,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "R-13M1": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_13m1.blkx",
+   "native": "su_r_13m1",
+   "bullet_name": "su_r13m1",
+   "sub": "rocketguns",
+   "mass": 90.6,
+   "caliber_m": 0.127,
+   "length_m": 2.876,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "R-60": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_60.blkx",
+   "native": "su_r_60",
+   "bullet_name": "su_r_60",
+   "sub": "rocketguns",
+   "mass": 43.5,
+   "caliber_m": 0.12,
+   "length_m": 2.095,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "R-98MT": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_r_98mt.blkx",
+   "native": "su_r_98mt",
+   "bullet_name": "su_r_98mt",
+   "sub": "rocketguns",
+   "mass": 301.0,
+   "caliber_m": 0.275,
+   "length_m": 4.25,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "RB 24": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/swd_rb24.blkx",
+   "native": "swd_rb24",
+   "bullet_name": "swd_rb24",
+   "sub": "rocketguns",
+   "mass": 74.38915,
+   "caliber_m": 0.127,
+   "length_m": 2.8321,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "RB 24J": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/swd_rb24j.blkx",
+   "native": "swd_rb24j",
+   "bullet_name": "swd_rb24j",
+   "sub": "rocketguns",
+   "mass": 76.93,
+   "caliber_m": 0.127,
+   "length_m": 3.05,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "RB 28": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/swd_rb28.blkx",
+   "native": "swd_rb28",
+   "bullet_name": "swd_rb28",
+   "sub": "rocketguns",
+   "mass": 59.87419,
+   "caliber_m": 0.16256,
+   "length_m": 2.01168,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "Red Top": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/uk_redtop.blkx",
+   "native": "uk_redtop",
+   "bullet_name": "uk_redtop",
+   "sub": "rocketguns",
+   "mass": 167.8292,
+   "caliber_m": 0.23,
+   "length_m": 3.32,
+   "confidence": "alias",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "Shafrir": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/il_shafrir_1.blkx",
+   "native": "il_shafrir_1",
+   "bullet_name": "il_shafrir_1",
+   "sub": "rocketguns",
+   "mass": 65.0,
+   "caliber_m": 0.14,
+   "length_m": 2.5,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "Shafrir 2": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/il_shafrir_2.blkx",
+   "native": "il_shafrir_2",
+   "bullet_name": "il_shafrir_2",
+   "sub": "rocketguns",
+   "mass": 90.0,
+   "caliber_m": 0.15,
+   "length_m": 2.8,
+   "confidence": "exact",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "SRAAM": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/uk_sraam.blkx",
+   "native": "uk_sraam",
+   "bullet_name": "uk_sraam",
+   "sub": "rocketguns",
+   "mass": 70.0,
+   "caliber_m": 0.165,
+   "length_m": 2.75,
+   "confidence": "alias",
+   "pages": [
+    "AAM (IR rear-aspect)"
+   ]
+  },
+  "AA 20 Nord": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/fr_aa20.blkx",
+   "native": "fr_aa20",
+   "bullet_name": "fr_aa20",
+   "sub": "rocketguns",
+   "mass": 133.0,
+   "caliber_m": 0.25,
+   "length_m": 3.12,
+   "confidence": "exact",
+   "pages": [
+    "AAM (Manual)"
+   ]
+  },
+  "Fireflash": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/uk_fireflash.blkx",
+   "native": "uk_fireflash",
+   "bullet_name": "uk_fireflash",
+   "sub": "rocketguns",
+   "mass": 150.0,
+   "caliber_m": 0.14,
+   "length_m": 2.286,
+   "confidence": "exact",
+   "pages": [
+    "AAM (Manual)"
+   ]
+  },
+  "RK 344 (X-4)": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/de_x4_ruhrstahl.blkx",
+   "native": "de_x4_ruhrstahl",
+   "bullet_name": "de_x4_ruhrstahl",
+   "sub": "rocketguns",
+   "mass": 60.0,
+   "caliber_m": 0.22,
+   "length_m": 1.907,
+   "confidence": "exact",
+   "pages": [
+    "AAM (Manual)"
+   ]
+  },
+  "RS-2U": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_pl5e2.blkx",
+   "native": "su_pl5e2",
+   "bullet_name": "pl_5e2",
+   "sub": "rocketguns",
+   "mass": 83.0,
+   "caliber_m": 0.127,
+   "length_m": 2.892,
+   "confidence": "guess",
+   "pages": [
+    "AAM (Manual)"
+   ]
+  },
+  "Starstreak": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_starstreak.blkx",
+   "native": "us_starstreak",
+   "bullet_name": null,
+   "sub": "rocketguns",
+   "mass": 14.0,
+   "caliber_m": 0.13,
+   "length_m": 1.4,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "AAM (Manual)"
+   ]
+  },
+  "9M317MA": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/360mm_9m317m_user_cannon.blkx",
+   "native": "360mm_9m317m_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 581.0,
+   "caliber_m": 0.36,
+   "length_m": 5.18,
+   "confidence": "exact",
+   "pages": [
+    "SAM (ARH)"
+   ]
+  },
+  "AIM-120C-7 SLAMRAAM": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_aim_120c_7.blkx",
+   "native": "us_aim_120c_7",
+   "bullet_name": "us_aim_120c_7",
+   "sub": "rocketguns",
+   "mass": 161.4789,
+   "caliber_m": 0.1778,
+   "length_m": 3.66,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (ARH)"
+   ]
+  },
+  "AMRAAM-ER": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_kh_66.blkx",
+   "native": "su_kh_66",
+   "bullet_name": "su_kh_66",
+   "sub": "rocketguns",
+   "mass": 278.0,
+   "caliber_m": 0.275,
+   "length_m": 3.631,
+   "confidence": "guess-ambiguous",
+   "pages": [
+    "SAM (ARH)"
+   ]
+  },
+  "Aster 30": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/380mm_aster_30_user_cannon.blkx",
+   "native": "380mm_aster_30_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 450.0,
+   "caliber_m": 0.18,
+   "length_m": 2.62,
+   "confidence": "exact",
+   "pages": [
+    "SAM (ARH)"
+   ]
+  },
+  "CAMM": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/166mm_camm_user_cannon.blkx",
+   "native": "166mm_camm_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 99.0,
+   "caliber_m": 0.166,
+   "length_m": 2.9,
+   "confidence": "exact",
+   "pages": [
+    "SAM (ARH)"
+   ]
+  },
+  "HQ-11": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/250mm_fm_3000_user_cannon.blkx",
+   "native": "250mm_fm_3000_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 305.0,
+   "caliber_m": 0.25,
+   "length_m": 3.95,
+   "confidence": "alias",
+   "pages": [
+    "SAM (ARH)"
+   ]
+  },
+  "I-Derby SR": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/il_derby.blkx",
+   "native": "il_derby",
+   "bullet_name": "il_derby",
+   "sub": "rocketguns",
+   "mass": 118.0,
+   "caliber_m": 0.16,
+   "length_m": 3.62,
+   "confidence": "exact",
+   "pages": [
+    "SAM (ARH)"
+   ]
+  },
+  "SAM-1C": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/160mm_sam_1c_launcher_user_cannon.blkx",
+   "native": "160mm_sam_1c_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 105.0,
+   "caliber_m": 0.16,
+   "length_m": 2.71,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (ARH)"
+   ]
+  },
+  "SAM-4 (Type 03)": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/320mm_type_03_user_cannon.blkx",
+   "native": "320mm_type_03_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 583.0,
+   "caliber_m": 0.326,
+   "length_m": 4.944,
+   "confidence": "exact",
+   "pages": [
+    "SAM (ARH)"
+   ]
+  },
+  "RIM-162H ESSM Block 2": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/rs_grom_b.blkx",
+   "native": "rs_grom_b",
+   "bullet_name": "rs_grom_b",
+   "sub": "rocketguns",
+   "mass": 280.0,
+   "caliber_m": 0.3048,
+   "length_m": 2.9,
+   "confidence": "guess",
+   "pages": [
+    "SAM (ARH) (naval)"
+   ]
+  },
+  "9M38": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/400mm_buk_9m38_rocket_launcher.blkx",
+   "native": "400mm_buk_9m38_rocket_launcher",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 690.0,
+   "caliber_m": 0.4,
+   "length_m": 5.55,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (SARH)"
+   ]
+  },
+  "9M38M1": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/400mm_buk_9m38_rocket_launcher.blkx",
+   "native": "400mm_buk_9m38_rocket_launcher",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 690.0,
+   "caliber_m": 0.4,
+   "length_m": 5.55,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (SARH)",
+    "SAM (SARH) (naval)"
+   ]
+  },
+  "MIM-23A HAWK": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/370mm_mim_23a_hawk_rocket_launcher.blkx",
+   "native": "370mm_mim_23a_hawk_rocket_launcher",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 584.227,
+   "caliber_m": 0.356,
+   "length_m": 5.033,
+   "confidence": "exact",
+   "pages": [
+    "SAM (SARH)"
+   ]
+  },
+  "MIM-23B I-HAWK": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/370mm_i_hawk_rocket_launcher.blkx",
+   "native": "370mm_i_hawk_rocket_launcher",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 625.0,
+   "caliber_m": 0.37,
+   "length_m": 5.08,
+   "confidence": "exact",
+   "pages": [
+    "SAM (SARH)"
+   ]
+  },
+  "MIM-104B PAC-1": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/410mm_patriot_mim_104_rocket_launcher.blkx",
+   "native": "410mm_patriot_mim_104_rocket_launcher",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 900.0,
+   "caliber_m": 0.41,
+   "length_m": 5.31,
+   "confidence": "exact",
+   "pages": [
+    "SAM (SARH)"
+   ]
+  },
+  "V-500R / 5V55R": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/508mm_s300ps_5v55_rocket_launcher.blkx",
+   "native": "508mm_s300ps_5v55_rocket_launcher",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 1664.0,
+   "caliber_m": 0.508,
+   "length_m": 7.25,
+   "confidence": "exact",
+   "pages": [
+    "SAM (SARH)"
+   ]
+  },
+  "9M39 Igla": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_9m39.blkx",
+   "native": "su_9m39",
+   "bullet_name": "su_9M39",
+   "sub": "rocketguns",
+   "mass": 10.6,
+   "caliber_m": 0.0722,
+   "length_m": 1.68,
+   "confidence": "exact",
+   "pages": [
+    "SAM (IR)"
+   ]
+  },
+  "AIM-9X-2": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/127mm_aim_9x_user_cannon.blkx",
+   "native": "127mm_aim_9x_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 85.2737,
+   "caliber_m": 0.127,
+   "length_m": 3.02,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (IR)"
+   ]
+  },
+  "C-1 (\"TC-1L\")": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/127mm_tc_1l_rocket_launcher_user_cannon.blkx",
+   "native": "127mm_tc_1l_rocket_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 90.0,
+   "caliber_m": 0.127,
+   "length_m": 3.0,
+   "confidence": "exact",
+   "pages": [
+    "SAM (IR)"
+   ]
+  },
+  "FB-10": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/130mm_fb_10_rocket_launcher.blkx",
+   "native": "130mm_fb_10_rocket_launcher",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 46.0,
+   "caliber_m": 0.13,
+   "length_m": 2.25,
+   "confidence": "exact",
+   "pages": [
+    "SAM (IR)"
+   ]
+  },
+  "FB-10A": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/il_shafrir_1.blkx",
+   "native": "il_shafrir_1",
+   "bullet_name": "il_shafrir_1",
+   "sub": "rocketguns",
+   "mass": 65.0,
+   "caliber_m": 0.14,
+   "length_m": 2.5,
+   "confidence": "guess-ambiguous",
+   "pages": [
+    "SAM (IR)"
+   ]
+  },
+  "FIM-92E Stinger": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/70mm_fim_92e_stinger_launcher_user_cannon.blkx",
+   "native": "70mm_fim_92e_stinger_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 10.1,
+   "caliber_m": 0.07,
+   "length_m": 1.52,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (IR)"
+   ]
+  },
+  "FIM-92K Stinger": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/70mm_fim_92e_stinger_launcher_user_cannon.blkx",
+   "native": "70mm_fim_92e_stinger_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 10.1,
+   "caliber_m": 0.07,
+   "length_m": 1.52,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (IR)"
+   ]
+  },
+  "HN-6": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/72mm_hn_6_launcher_user_cannon.blkx",
+   "native": "72mm_hn_6_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 10.77,
+   "caliber_m": 0.071,
+   "length_m": 1.495,
+   "confidence": "exact",
+   "pages": [
+    "SAM (IR)"
+   ]
+  },
+  "IRIS-T SLM": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/180mm_iris_t_sl_user_cannon.blkx",
+   "native": "180mm_iris_t_sl_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 155.0,
+   "caliber_m": 0.18,
+   "length_m": 3.4,
+   "confidence": "exact",
+   "pages": [
+    "SAM (IR)"
+   ]
+  },
+  "MIM-72C Improved Chaparral": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/127mm_mim_72_launcher_user_cannon.blkx",
+   "native": "127mm_mim_72_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 86.3,
+   "caliber_m": 0.127,
+   "length_m": 2.9,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (IR)"
+   ]
+  },
+  "MIM-72E Improved Chaparral": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/127mm_mim_72_launcher_user_cannon.blkx",
+   "native": "127mm_mim_72_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 86.3,
+   "caliber_m": 0.127,
+   "length_m": 2.9,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (IR)"
+   ]
+  },
+  "MIM-72G Improved Chaparral": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/127mm_mim_72g_launcher_user_cannon.blkx",
+   "native": "127mm_mim_72g_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 86.3,
+   "caliber_m": 0.127,
+   "length_m": 2.9,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (IR)"
+   ]
+  },
+  "Python 5": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/160mm_spyder_launcher_user_cannon.blkx",
+   "native": "160mm_spyder_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 105.0,
+   "caliber_m": 0.16,
+   "length_m": 3.1,
+   "confidence": "alias",
+   "pages": [
+    "SAM (IR)"
+   ]
+  },
+  "RB 98": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/127mm_iris_t_user_cannon.blkx",
+   "native": "127mm_iris_t_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 87.4,
+   "caliber_m": 0.127,
+   "length_m": 2.936,
+   "confidence": "alias",
+   "pages": [
+    "SAM (IR)"
+   ]
+  },
+  "9M36": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/72mm_hn_6_launcher_user_cannon.blkx",
+   "native": "72mm_hn_6_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 10.77,
+   "caliber_m": 0.071,
+   "length_m": 1.495,
+   "confidence": "alias",
+   "pages": [
+    "SAM (IR) (naval)"
+   ]
+  },
+  "RIM-66M Standard MR Block 3B": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/ch_kd_88_missile_ir.blkx",
+   "native": "ch_kd_88_missile_ir",
+   "bullet_name": "ch_kd_88_missile_ir",
+   "sub": "rocketguns",
+   "mass": 710.0,
+   "caliber_m": 0.36,
+   "length_m": 5.0,
+   "confidence": "guess-ambiguous",
+   "pages": [
+    "SAM (IR) (naval)"
+   ]
+  },
+  "9M37M": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/120mm_9m37m_rocket_launcher.blkx",
+   "native": "120mm_9m37m_rocket_launcher",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 39.2,
+   "caliber_m": 0.12,
+   "length_m": 2.19,
+   "confidence": "exact",
+   "pages": [
+    "SAM (IR OPTICAL)"
+   ]
+  },
+  "Type 81C (SAM-1C) (IR)": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/160mm_sam_1c_launcher_user_cannon.blkx",
+   "native": "160mm_sam_1c_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 105.0,
+   "caliber_m": 0.16,
+   "length_m": 2.71,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (IR OPTICAL)"
+   ]
+  },
+  "Type 91 (SAM-2)": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/80mm_type_91_launcher_user_cannon.blkx",
+   "native": "80mm_type_91_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 11.5,
+   "caliber_m": 0.08,
+   "length_m": 1.43,
+   "confidence": "exact",
+   "pages": [
+    "SAM (IR OPTICAL)"
+   ]
+  },
+  "9M133FM-3 Kornet-M": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_9m133fm3_kornet.blkx",
+   "native": "su_9m133fm3_kornet",
+   "bullet_name": "su_9m133fm3_kornet",
+   "sub": "rocketguns",
+   "mass": 28.0,
+   "caliber_m": 0.152,
+   "length_m": 1.21,
+   "confidence": "likely",
+   "pages": [
+    "SAM (LOSBR)"
+   ]
+  },
+  "MIM-146A ADATS": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/152mm_mim146.blkx",
+   "native": "152mm_mim146",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 51.0,
+   "caliber_m": 0.152,
+   "length_m": 2.05,
+   "confidence": "exact",
+   "pages": [
+    "SAM (LOSBR)"
+   ]
+  },
+  "RB 70 MK1": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/105mm_rbs_70_launcher_user_cannon.blkx",
+   "native": "105mm_rbs_70_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 16.5,
+   "caliber_m": 0.105,
+   "length_m": 2.05,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (LOSBR)"
+   ]
+  },
+  "RB 70 MK2": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/105mm_rbs_70_launcher_user_cannon.blkx",
+   "native": "105mm_rbs_70_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 16.5,
+   "caliber_m": 0.105,
+   "length_m": 2.05,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (LOSBR)"
+   ]
+  },
+  "Starstreak HVM": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/130mm_starstreak_hvm_rocket_launcher.blkx",
+   "native": "130mm_starstreak_hvm_rocket_launcher",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 14.0,
+   "caliber_m": 0.13,
+   "length_m": 1.4,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (LOSBR)"
+   ]
+  },
+  "9M33M3": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/209mm_9m33a3_launcher_user_cannon.blkx",
+   "native": "209mm_9m33a3_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 126.3,
+   "caliber_m": 0.2096,
+   "length_m": 3.158,
+   "confidence": "exact",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "9M220O": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/su_9m120.blkx",
+   "native": "su_9m120",
+   "bullet_name": "130mm_9m120",
+   "sub": "rocketguns",
+   "mass": 33.5,
+   "caliber_m": 0.13,
+   "length_m": 1.93,
+   "confidence": "likely-ambiguous",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "9M311 Treugolnik": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/152mm_9m311_rocket_launcher.blkx",
+   "native": "152mm_9m311_rocket_launcher",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 41.6,
+   "caliber_m": 0.076,
+   "length_m": 1.5,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "9M311-1M Treugolnik": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/152mm_9m311_1m_rocket_launcher.blkx",
+   "native": "152mm_9m311_1m_rocket_launcher",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 41.6,
+   "caliber_m": 0.076,
+   "length_m": 1.5,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "9M331": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/239mm_9m331_user_cannon.blkx",
+   "native": "239mm_9m331_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 167.0,
+   "caliber_m": 0.239,
+   "length_m": 2.898,
+   "confidence": "exact",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "95Ya6 / 57E6": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/170mm_57e6_rocket_launcher.blkx",
+   "native": "170mm_57e6_rocket_launcher",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 72.5,
+   "caliber_m": 0.09,
+   "length_m": 1.85,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "FK-2000": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/180mm_fk_2000_rocket_launcher.blkx",
+   "native": "180mm_fk_2000_rocket_launcher",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 72.0,
+   "caliber_m": 0.09,
+   "length_m": 1.6,
+   "confidence": "exact",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "HQ-17": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/239mm_hq_17_user_cannon.blkx",
+   "native": "239mm_hq_17_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 165.0,
+   "caliber_m": 0.239,
+   "length_m": 2.898,
+   "confidence": "exact",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "Rapier Mk. 1E": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/130mm_rapier_launcher_user_cannon.blkx",
+   "native": "130mm_rapier_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 42.6,
+   "caliber_m": 0.133,
+   "length_m": 2.24,
+   "confidence": "exact",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "Rapier Mk. 2": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/uk_rp3_2.blkx",
+   "native": "uk_rp3_2",
+   "bullet_name": "uk_rp3",
+   "sub": "rocketguns",
+   "mass": 43.1,
+   "caliber_m": 0.152,
+   "length_m": 1.955,
+   "confidence": "guess-ambiguous",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "Roland 1": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/163mm_roland_rocket_launcher.blkx",
+   "native": "163mm_roland_rocket_launcher",
+   "bullet_name": "163mm_roland_1",
+   "sub": "groundmodels_weapons",
+   "mass": 65.0,
+   "caliber_m": 0.163,
+   "length_m": 2.44,
+   "confidence": "exact",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "Roland 2": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/163mm_roland_2_launcher_user_cannon.blkx",
+   "native": "163mm_roland_2_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 65.0,
+   "caliber_m": 0.163,
+   "length_m": 2.44,
+   "confidence": "exact",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "Roland 3": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/163mm_roland_3_rocket_launcher.blkx",
+   "native": "163mm_roland_3_rocket_launcher",
+   "bullet_name": "163mm_roland_3",
+   "sub": "groundmodels_weapons",
+   "mass": 77.0,
+   "caliber_m": 0.163,
+   "length_m": 2.44,
+   "confidence": "exact",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "TKB-1055": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/us_apkws_m282.blkx",
+   "native": "us_apkws_m282",
+   "bullet_name": "us_apkws_m282",
+   "sub": "rocketguns",
+   "mass": 18.072,
+   "caliber_m": 0.07,
+   "length_m": 1.905,
+   "confidence": "guess",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "V-759": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/654mm_s_75_v_755_20ds_rocket_launcher.blkx",
+   "native": "654mm_s_75_v_755_20ds_rocket_launcher",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 2397.9,
+   "caliber_m": 0.5,
+   "length_m": 8.215,
+   "confidence": "exact",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "VT1": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/163mm_vt_1_launcher_user_cannon.blkx",
+   "native": "163mm_vt_1_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 73.0,
+   "caliber_m": 0.165,
+   "length_m": 2.35,
+   "confidence": "exact-ambiguous",
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  "9M33": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/groundmodels_weapons/209mm_9m33a3_launcher_user_cannon.blkx",
+   "native": "209mm_9m33a3_launcher_user_cannon",
+   "bullet_name": null,
+   "sub": "groundmodels_weapons",
+   "mass": 126.3,
+   "caliber_m": 0.2096,
+   "length_m": 3.158,
+   "confidence": "exact",
+   "pages": [
+    "SAM (SACLOS) (naval)"
+   ]
+  },
+  "RIM-24A Tartar": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/fr_as30.blkx",
+   "native": "fr_as30",
+   "bullet_name": "fr_as30",
+   "sub": "rocketguns",
+   "mass": 520.0,
+   "caliber_m": 0.342,
+   "length_m": 3.885,
+   "confidence": "guess-ambiguous",
+   "pages": [
+    "SAM (SACLOS) (naval)"
+   ]
+  },
+  "RIM-24B Tartar": {
+   "path": "aces.vromfs.bin_u/gamedata/weapons/rocketguns/fr_aj_168.blkx",
+   "native": "fr_aj_168",
+   "bullet_name": "fr_aj_168",
+   "sub": "rocketguns",
+   "mass": 579.2375,
+   "caliber_m": 0.4,
+   "length_m": 3.8735,
+   "confidence": "guess-ambiguous",
+   "pages": [
+    "SAM (SACLOS) (naval)"
+   ]
+  }
+ },
+ "unmatched": [
+  {
+   "name": "Starstreak (dart)",
+   "reason": "unmatched",
+   "want": {
+    "mass": 0.9,
+    "caliber_mm": 22.0,
+    "length_m": 0.45
+   },
+   "pages": [
+    "AAM (Manual)"
+   ]
+  },
+  {
+   "name": "CAMM-ER",
+   "reason": "unmatched",
+   "want": {
+    "mass": 160.0,
+    "caliber_mm": 190.0,
+    "length_m": 2.9
+   },
+   "pages": [
+    "SAM (ARH)"
+   ]
+  },
+  {
+   "name": "I-Derby ER",
+   "reason": "unmatched",
+   "want": {
+    "mass": 122.0,
+    "caliber_mm": 160.0,
+    "length_m": 3.62
+   },
+   "pages": [
+    "SAM (ARH)"
+   ]
+  },
+  {
+   "name": "HHQ-9",
+   "reason": "unmatched",
+   "want": {
+    "mass": 1300.0,
+    "caliber_mm": 470.0,
+    "length_m": 6.8
+   },
+   "pages": [
+    "SAM (ARH) (naval)"
+   ]
+  },
+  {
+   "name": "RIM-174A Standard ERAM",
+   "reason": "unmatched",
+   "want": {
+    "mass": 1496.855,
+    "caliber_mm": 343.0,
+    "length_m": 4.85
+   },
+   "pages": [
+    "SAM (ARH) (naval)"
+   ]
+  },
+  {
+   "name": "HHQ-16",
+   "reason": "unmatched",
+   "want": {
+    "mass": 615.0,
+    "caliber_mm": 340.0,
+    "length_m": 5.01
+   },
+   "pages": [
+    "SAM (SARH) (naval)"
+   ]
+  },
+  {
+   "name": "RIM-66C SM-2MR Block I",
+   "reason": "unmatched",
+   "want": {
+    "mass": 616.0,
+    "caliber_mm": 343.0,
+    "length_m": 4.48
+   },
+   "pages": [
+    "SAM (SARH) (naval)"
+   ]
+  },
+  {
+   "name": "9M32M",
+   "reason": "unmatched",
+   "want": {
+    "mass": 9.8,
+    "caliber_mm": 72.0,
+    "length_m": 1.44
+   },
+   "pages": [
+    "SAM (IR) (naval)"
+   ]
+  },
+  {
+   "name": "BOLIDE",
+   "reason": "unmatched",
+   "want": {
+    "mass": 17.0,
+    "caliber_mm": 105.0,
+    "length_m": 2.05
+   },
+   "pages": [
+    "SAM (LOSBR)"
+   ]
+  },
+  {
+   "name": "Starstreak HVM (dart)",
+   "reason": "unmatched",
+   "want": {
+    "mass": 0.9,
+    "caliber_mm": 22.0,
+    "length_m": 0.45
+   },
+   "pages": [
+    "SAM (LOSBR)"
+   ]
+  },
+  {
+   "name": "95Ya6M / 57E6M",
+   "reason": "unmatched",
+   "want": {
+    "mass": 92.0,
+    "caliber_mm": 60.0,
+    "length_m": 1.75
+   },
+   "pages": [
+    "SAM (SACLOS)"
+   ]
+  },
+  {
+   "name": "V-601",
+   "reason": "unmatched",
+   "want": {
+    "mass": 912.0,
+    "caliber_mm": 379.0,
+    "length_m": 3.9
+   },
+   "pages": [
+    "SAM (SACLOS) (naval)"
+   ]
+  }
+ ]
+}

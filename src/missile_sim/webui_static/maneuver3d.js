@@ -1,0 +1,816 @@
+/* 图3 机动沙盒（俯视）的客户端 SVG 渲染器 —— 零第三方、无模块系统，只挂一个全局。
+ *
+ * 三条硬口径（别凭记忆改）：
+ *
+ * ① 只画不算：轨迹点全部来自壳给的 payload（= results/maneuver_envelope.json 的 tracks），
+ *    本文件不跑物理、不推轨迹、不猜半径；唯一的算式是纯几何的「等比例适配 + 投影」。
+ * ② 等比例是硬要求：x 与 z 共用一个像素/米比例（fitPoints 只产出一个 s）。
+ *    各算一个比例时，"始终最大过载转弯"的圆弧会被画成椭圆，而图上看起来仍然很正常。
+ * ③ 零颜色字面量：色值一律来自 payload.style（配色只在 Python 侧定义，见 maneuver.style()），
+ *    多弹之间的区分靠把 style.point_color 的色相等间隔旋转（与 traj3d.js 同一条规则）。
+ *
+ * 壳按这个冻结接口调用（形状别改，要改先报 Lead）：
+ *
+ *     window.MANEUVER3D = {
+ *       render(host, data, keys, baseKey, altM),   // 重复调用先清空
+ *       ready: true
+ *     };
+ *
+ * host 是空 div；data 是整份 payload（缺省取全局 window.__MANEUVER__）；
+ * keys 是左栏选中的弹 key 数组（空数组 = 一枚都不画，null/undefined = 全画）；
+ * baseKey 是基准弹（画粗、用 style.base_color、压在最上层）；altM 是发射高度档。
+ * 另附 setAlt(altM)：拿上一次 render 的入参换档重画。
+ */
+(function (global) {
+  'use strict';
+
+  var M = {};
+
+  //: SVG 逻辑画布（viewBox）。CSS 负责响应式缩放，这里只定坐标。
+  // 只画左转一半 ⇒ 取景只占左侧，图宽收一点、右边留给末端标签。
+  M.VIEW = { w: 720, h: 560, pad: { l: 52, r: 96, t: 34, b: 52 } };
+  //: 等比例适配后数据占矩形的比例（留一点边，末端标签才不会贴框）。
+  M.FIT = 0.90;
+  //: 右转轨迹的虚线样式（左转是实线；两者同色，只靠线型分左右）。
+  M.DASH = '7 4';
+  M.EPS = 1e-9;
+
+  var NS = 'http://www.w3.org/2000/svg';
+
+  // ============================================================ ① 通用小工具
+  function clear(node) { while (node && node.firstChild) { node.removeChild(node.firstChild); } }
+  M.clear = clear;
+
+  function el(parent, tag, attrs, text) {
+    var node = document.createElementNS(NS, tag);
+    var ks = Object.keys(attrs || {});
+    for (var i = 0; i < ks.length; i++) {
+      var v = attrs[ks[i]];
+      if (v === undefined || v === null) { continue; }
+      node.setAttribute(ks[i], String(v));
+    }
+    if (text !== undefined && text !== null) { node.textContent = String(text); }
+    parent.appendChild(node);
+    return node;
+  }
+  M.el = el;
+
+  /* 定点数就位：去尾零（图表里 12.30 要写成 12.3，12.00 写成 12）。 */
+  function fmt(v, digits) {
+    var d = (digits === undefined) ? 1 : digits;
+    var s = (+v).toFixed(d);
+    if (d > 0) { s = s.replace(/0+$/, '').replace(/\.$/, ''); }
+    return (s === '-0') ? '0' : s;
+  }
+  M.fmt = fmt;
+
+  /* 米 → 带单位的短标签（>=1 km 用 km）。 */
+  M.kmLabel = function (m) {
+    var v = +m;
+    if (!isFinite(v)) { return '—'; }
+    var a = Math.abs(v);
+    if (a >= 1000) { return fmt(v / 1000, (Math.abs(v % 1000) < 1e-6) ? 0 : 2) + ' km'; }
+    return fmt(v, 0) + ' m';
+  };
+
+  /* 1 / 2 / 2.5 / 5 台阶里挑一个，让跨度大约分成 target 格。 */
+  M.NICE = [1, 2, 2.5, 5, 10];
+  M.niceStep = function (span, target) {
+    var t = Math.max(1, +target || 5);
+    var raw = Math.max(+span, M.EPS) / t;
+    var mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    var best = M.NICE[0] * mag;
+    for (var i = 1; i < M.NICE.length; i++) {
+      var s = M.NICE[i] * mag;
+      if (Math.abs(s - raw) < Math.abs(best - raw) - 1e-12) { best = s; }
+    }
+    return best;
+  };
+
+  /* 绘图区像素矩形（viewBox 坐标）。 */
+  M.rectOf = function (view) {
+    view = view || M.VIEW;
+    return { x: view.pad.l, y: view.pad.t,
+             w: Math.max(120, view.w - view.pad.l - view.pad.r),
+             h: Math.max(120, view.h - view.pad.t - view.pad.b) };
+  };
+
+  // ============================================================ ② 等比例适配（唯一投影）
+  /*
+   * 把数据点（米）装进矩形，返回唯一一个像素/米比例 s 与中心偏移。
+   *
+   * 这里只允许一个 s：横向、纵向各算一个比例，圆就会被画成椭圆；
+   * 而这种错在图上看起来"很正常"（单条轨迹时根本看不出来），所以它必须是纯函数、
+   * 由 node 探针逐值钉住（见交付说明里的等比例断言）。
+   *
+   * 返回 {s, cx, cy, rect, minX, maxX, minZ, maxZ, spanX, spanZ}；
+   * 投影恒为 px = cx + s*x、py = cy - s*z（SVG 的 y 向下，z 向上）
+   * —— 两个方向共用 s 就是等比例的全部内容。
+   */
+  M.fitPoints = function (points, rect, opt) {
+    opt = opt || {};
+    var fitK = (opt.fit === undefined) ? M.FIT : +opt.fit;
+    var minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, i, x, z;
+    var pts = points || [];
+    for (i = 0; i < pts.length; i++) {
+      if (!pts[i]) { continue; }
+      x = +pts[i][0]; z = +pts[i][1];
+      if (!isFinite(x) || !isFinite(z)) { continue; }
+      if (x < minX) { minX = x; }
+      if (x > maxX) { maxX = x; }
+      if (z < minZ) { minZ = z; }
+      if (z > maxZ) { maxZ = z; }
+    }
+    if (!isFinite(minX)) { minX = 0; maxX = 0; minZ = 0; maxZ = 0; }
+    // 发射点（原点）必须落在框里：沙盒的几何起点就是它。
+    minX = Math.min(minX, 0); maxX = Math.max(maxX, 0);
+    minZ = Math.min(minZ, 0); maxZ = Math.max(maxZ, 0);
+    var spanX = maxX - minX, spanZ = maxZ - minZ;
+    var sx = (spanX > 1e-6) ? rect.w / spanX : Infinity;
+    var sz = (spanZ > 1e-6) ? rect.h / spanZ : Infinity;
+    var s = Math.min(sx, sz);                     // ← 唯一比例（等比例就靠这一行）
+    if (!isFinite(s) || s <= 0) { s = 1; }        // 两个方向都退化成一点
+    s *= fitK;
+    return { s: s,
+             cx: rect.x + rect.w / 2 - s * (minX + maxX) / 2,
+             cy: rect.y + rect.h / 2 + s * (minZ + maxZ) / 2,
+             rect: rect,
+             minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ,
+             spanX: spanX, spanZ: spanZ };
+  };
+
+  /* 数据点 → 屏幕点（x 向右、z 向上；同一比例）。
+     panX / panY 是屏幕像素的平移（拖拽产生），不参与比例 —— 所以拖动不会把圆拉成椭圆。 */
+  M.projectPoint = function (fit, x, z) {
+    return { x: fit.cx + fit.s * (+x) + (fit.panX || 0),
+             y: fit.cy - fit.s * (+z) + (fit.panY || 0) };
+  };
+
+  /* ---- 缩放 / 平移状态（按宿主元素存，重画不丢）---- */
+  var ZOOM = { min: 0.5, max: 40 };
+  M.ZOOM = ZOOM;
+
+  M.zoomOf = function (host) {
+    if (!host) { return { k: 1, x: 0, y: 0 }; }
+    if (!host._m3dZoom) { host._m3dZoom = { k: 1, x: 0, y: 0 }; }
+    return host._m3dZoom;
+  };
+
+  M.zoomSet = function (host, k, x, y) {
+    var z = M.zoomOf(host);
+    z.k = Math.min(ZOOM.max, Math.max(ZOOM.min, +k || 1));
+    z.x = +x || 0;
+    z.y = +y || 0;
+    return z;
+  };
+
+  /* 把 fit 的比例乘上 k（以图心为锚点）；比例仍只有一个 s。 */
+  M.scaled = function (fit, k) {
+    var out = {}, key;
+    for (key in fit) {
+      if (Object.prototype.hasOwnProperty.call(fit, key)) { out[key] = fit[key]; }
+    }
+    var c = { x: fit.rect.x + fit.rect.w / 2, y: fit.rect.y + fit.rect.h / 2 };
+    // 图心不动： cx/cy 反向补偿图心到提控点的距离
+    out.s = fit.s * k;
+    out.cx = c.x - out.s * ((c.x - fit.cx) / fit.s);
+    out.cy = c.y + out.s * ((fit.cy - c.y) / fit.s);
+    return out;
+  };
+
+  /* 高度档：取 track_alt_m 里最近的一档（宿主给的 altM 可能不在表里）。 */
+  M.pickAlt = function (alts, altM) {
+    var list = [], i, a;
+    var raw = alts || [];
+    for (i = 0; i < raw.length; i++) { if (isFinite(+raw[i])) { list.push(+raw[i]); } }
+    if (!list.length) { return isFinite(+altM) ? +altM : null; }
+    if (!isFinite(+altM)) { return list[0]; }
+    var best = list[0], bestD = Math.abs(list[0] - +altM);
+    for (i = 1; i < list.length; i++) {
+      var d = Math.abs(list[i] - +altM);
+      if (d < bestD - 1e-9) { best = list[i]; bestD = d; }
+    }
+    return best;
+  };
+
+  // ============================================================ ③ 配色（只从 style 派生）
+  function clamp01(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+  M.clamp = clamp01;
+
+  M.parseHex = function (text) {
+    var s = String(text === undefined || text === null ? '' : text).replace('#', '');
+    if (s.length === 3) { s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2]; }
+    if (s.length !== 6 || /[^0-9a-fA-F]/.test(s)) { return null; }
+    return [parseInt(s.substr(0, 2), 16) / 255,
+            parseInt(s.substr(2, 2), 16) / 255,
+            parseInt(s.substr(4, 2), 16) / 255];
+  };
+
+  function rgb2hsl(c) {
+    var r = c[0], g = c[1], b = c[2];
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    var l = (mx + mn) / 2, h = 0, s = 0, d = mx - mn;
+    if (d > 1e-9) {
+      s = (l > 0.5) ? d / (2 - mx - mn) : d / (mx + mn);
+      if (mx === r) { h = ((g - b) / d + (g < b ? 6 : 0)); }
+      else if (mx === g) { h = (b - r) / d + 2; }
+      else { h = (r - g) / d + 4; }
+      h = h / 6;
+    }
+    return [h, s, l];
+  }
+
+  function hsl2rgb(h, s, l) {
+    h = ((h % 1) + 1) % 1;
+    if (s <= 1e-9) { return [l, l, l]; }
+    function hue2rgb(p, q, t) {
+      if (t < 0) { t += 1; }
+      if (t > 1) { t -= 1; }
+      if (t < 1 / 6) { return p + (q - p) * 6 * t; }
+      if (t < 1 / 2) { return q; }
+      if (t < 2 / 3) { return p + (q - p) * (2 / 3 - t) * 6; }
+      return p;
+    }
+    var q = (l < 0.5) ? l * (1 + s) : l + s - l * s;
+    var p = 2 * l - q;
+    return [hue2rgb(p, q, h + 1 / 3), hue2rgb(p, q, h), hue2rgb(p, q, h - 1 / 3)];
+  }
+
+  /* rgb(0..1) → #rrggbb。前缀是运行时拼出来的，源码里没有任何色值字面量。 */
+  M.toHex = function (c) {
+    var out = '#', i, v;
+    for (i = 0; i < 3; i++) {
+      v = Math.round(clamp01(c[i], 0, 1) * 255);
+      out += ('0' + v.toString(16)).slice(-2);
+    }
+    return out;
+  };
+
+  /*
+   * 第 i 条（共 n 条）的线色：把 style.point_color 的色相旋转 i/n 圈（0.82 圈不闭环，
+   * 首尾更好分），明度按奇偶错一档 —— 相邻两条既不同色相也不同明度。
+   * 种子缺失 / 不是 hex（例如 style 没下发）⇒ 原样回 currentColor（跟随 CSS，不发明颜色）。
+   */
+  M.seriesColor = function (baseText, i, n) {
+    var c = M.parseHex(baseText);
+    if (!c) { return String(baseText || 'currentColor'); }
+    if (!(n > 1)) { return M.toHex(c); }
+    var hsl = rgb2hsl(c);
+    // 全色相绕一圈（不是 0.82）：同一张图上并排的轨迹越多，
+    // 全色相刚好把相邻两条拉开（0.82 圈会让最后一条贴着第一条）。
+    var h = hsl[0] + (i / n);
+    var l = clamp01(hsl[2] + ((i % 2) ? -0.10 : 0.04), 0.22, 0.72);
+    return M.toHex(hsl2rgb(h, clamp01(hsl[1], 0.45, 0.92), l));
+  };
+
+  /*
+   * 稳定色序：一枚弹的颜色只由「它在整份产物里的位置」定，
+   * 不随选了几枚而变。否则同一枚 PL-12 在选 2 枚与选 11 枚时
+   * 两个颜色，横向对比就失真了（用户要的正是“不同弹不同颜色以方便对比”）。
+   */
+  function stableIndex(data, key) {
+    var all = ((data && data.tracks) || []).map(function (t) { return String(t.key); });
+    var uniq = [];
+    all.forEach(function (k) { if (uniq.indexOf(k) < 0) { uniq.push(k); } });
+    var at = uniq.indexOf(String(key));
+    return { index: at < 0 ? 0 : at, count: Math.max(1, uniq.length) };
+  }
+  M.stableIndex = stableIndex;
+
+  /*
+   * 按左栏实际的 (高度, 初速) 从预算网格里取一条轨迹（双线性插值）。
+   *
+   * 静态站没有求解器，不能现场解任意输入；所以 (高度, 初速) 二维网格是事先算好的，
+   * 这里按实际输入取四个角点做双线性插值。实测残差：高度步长 1000 m + 初速档 200..600 下，
+   * 与真解的最大偏差 ≤ 3.6% 半径（图上 1~5 像素）。参数与实测见 docs/MANEUVER-ENVELOPE.md §8。
+   */
+  M.trackFor = function (data, key, altM, speedMs) {
+    var d = data || {};
+    var alts = (d.track_alt_m || []).map(Number).filter(function (a) { return isFinite(a); })
+      .sort(function (a, b) { return a - b; });
+    var vs = (d.track_speed_ms || []).map(Number).filter(function (v) { return isFinite(v); })
+      .sort(function (a, b) { return a - b; });
+    if (!alts.length || !vs.length) { return null; }
+
+    function bracket(list, want) {
+      var v = +want;
+      if (!isFinite(v)) { return { lo: list[0], hi: list[0], t: 0, clamped: true }; }
+      var clamped = (v < list[0] - 1e-9 || v > list[list.length - 1] + 1e-9);
+      v = Math.min(Math.max(v, list[0]), list[list.length - 1]);
+      var i = 0;
+      while (i < list.length - 1 && list[i + 1] <= v + 1e-9) { i++; }
+      var hi = Math.min(i + 1, list.length - 1);
+      var span = list[hi] - list[i];
+      return { lo: list[i], hi: list[hi],
+               t: span > 1e-9 ? (v - list[i]) / span : 0, clamped: clamped };
+    }
+    var ab = bracket(alts, altM);
+    var vb = bracket(vs, speedMs);
+
+    var idx = {};
+    (d.tracks || []).forEach(function (t) {
+      if (!t || String(t.key) !== String(key)) { return; }
+      idx[Math.round(+t.alt_m) + "|" + Math.round(+t.speed_ms)] = t;
+    });
+    function at(a, v) { return idx[Math.round(a) + "|" + Math.round(v)] || null; }
+    var c00 = at(ab.lo, vb.lo);
+    if (!c00) { return null; }
+    var c10 = at(ab.lo, vb.hi) || c00;
+    var c01 = at(ab.hi, vb.lo) || c00;
+    var c11 = at(ab.hi, vb.hi) || c10 || c01 || c00;
+
+    var fx = vb.t, fy = ab.t;
+    var n = Math.min((c00.left || []).length, (c10.left || []).length,
+                     (c01.left || []).length, (c11.left || []).length);
+    if (!n) { return null; }
+    var left = [], i, a0, a1, b0, b1, ax, az, bx, bz;
+    for (i = 0; i < n; i++) {
+      a0 = c00.left[i]; a1 = c10.left[i]; b0 = c01.left[i]; b1 = c11.left[i];
+      ax = a0[0] + (a1[0] - a0[0]) * fx; az = a0[1] + (a1[1] - a0[1]) * fx;
+      bx = b0[0] + (b1[0] - b0[0]) * fx; bz = b0[1] + (b1[1] - b0[1]) * fx;
+      left.push([ax + (bx - ax) * fy, az + (bz - az) * fy]);
+    }
+    function lerpNum(p, q, t2) {
+      if (!isFinite(+p)) { return +q; }
+      if (!isFinite(+q)) { return +p; }
+      return (+p) + ((+q) - (+p)) * t2;
+    }
+    var peak = lerpNum(lerpNum(c00.peak_n_g, c10.peak_n_g, fx),
+                       lerpNum(c01.peak_n_g, c11.peak_n_g, fx), fy);
+    var zmax = 0;
+    left.forEach(function (p) { if (Math.abs(p[1]) > zmax) { zmax = Math.abs(p[1]); } });
+    return {
+      key: String(key), label: c00.label || String(key),
+      alt_m: ab.lo + (ab.hi - ab.lo) * fy,
+      speed_ms: vb.lo + (vb.hi - vb.lo) * fx,
+      n_cmd: c00.n_cmd,
+      peak_n_g: isFinite(peak) ? peak : null,
+      radius_m: zmax, left: left,
+      interpolated: (Math.abs(fx) > 1e-9 || Math.abs(fy) > 1e-9),
+      clamped: (ab.clamped || vb.clamped)
+    };
+  };
+
+  /* 右侧轨迹 = 左侧关于 x 轴的镜像 (x, -z)。
+     左右两次解算只差向量的 z 符号，所以镜像与真解逐点相等（实测 |Δz| = 0.000 m）。 */
+  M.mirror = function (pts) {
+    return (pts || []).map(function (p) { return [p[0], -p[1]]; });
+  };
+  /* 配色全部从 payload.style 取；缺项用 currentColor 兜（不写任何色值）。 */
+  M.styleOf = function (payload) {
+    var s = (payload && payload.style) || {};
+    return {
+      text: s.text || 'currentColor',
+      grid_major: s.grid_major || 'currentColor',
+      grid_minor: s.grid_minor || 'currentColor',
+      axis: s.axis || 'currentColor',
+      series_base: s.point_color || s.base_color || 'currentColor',
+      base_color: s.base_color || s.point_color || 'currentColor'
+    };
+  };
+
+  // ============================================================ ④ 落笔
+  function clipDefs(svg, rect) {
+    var defs = el(svg, 'defs', {});
+    var cp = el(defs, 'clipPath', { id: 'm3d-clip' });
+    el(cp, 'rect', { x: rect.x, y: rect.y, width: rect.w, height: rect.h });
+  }
+
+  /* 半径环：以发射点为心。等比例下它必然是正圆 —— 这就是"没被画成椭圆"的现场证据。 */
+  function drawRings(layer, fit, rect, st) {
+    var reach = Math.max(Math.abs(fit.minX), Math.abs(fit.maxX),
+                         Math.abs(fit.minZ), Math.abs(fit.maxZ));
+    if (!(reach > 0)) { return 0; }
+    var step = M.niceStep(reach * 2, 6);
+    var o = M.projectPoint(fit, 0, 0);
+    var n = 0, i, p;
+    for (i = 1; i <= 24 && step * i <= reach * 1.05; i++) {
+      el(layer, 'circle', { cx: o.x, cy: o.y, r: step * i * fit.s, fill: 'none',
+                            stroke: st.grid_minor, 'stroke-width': 0.6,
+                            'stroke-dasharray': '2 4' });
+      p = M.projectPoint(fit, step * i, 0);
+      if (p.x > rect.x + 14 && p.x < rect.x + rect.w - 14 &&
+          p.y > rect.y + 8 && p.y < rect.y + rect.h - 8) {
+        el(layer, 'text', { x: p.x, y: p.y - 5, 'text-anchor': 'middle',
+                            fill: st.text, 'font-size': 9 }, M.kmLabel(step * i));
+      }
+      n += 1;
+    }
+    return n;
+  }
+
+  /* 过原点的两条轴 + z 正方向（上方）箭头。 */
+  function drawAxes(layer, fit, rect, st) {
+    var o = M.projectPoint(fit, 0, 0);
+    el(layer, 'line', { x1: rect.x, y1: o.y, x2: rect.x + rect.w, y2: o.y,
+                        stroke: st.axis, 'stroke-width': 0.8 });
+    el(layer, 'line', { x1: o.x, y1: rect.y, x2: o.x, y2: rect.y + rect.h,
+                        stroke: st.axis, 'stroke-width': 0.8 });
+    var tip = rect.y + 9;
+    el(layer, 'polygon', { points: fmt(o.x, 1) + ',' + fmt(tip - 7, 1) +
+                                      ' ' + fmt(o.x - 4, 1) + ',' + fmt(tip, 1) +
+                                      ' ' + fmt(o.x + 4, 1) + ',' + fmt(tip, 1),
+                           fill: st.axis, stroke: 'none' });
+    el(layer, 'text', { x: o.x + 7, y: tip + 3, 'text-anchor': 'start',
+                        fill: st.text, 'font-size': 10, 'font-weight': 'bold' }, '+z（左转）');
+    el(layer, 'text', { x: rect.x + rect.w - 4, y: o.y - 6, 'text-anchor': 'end',
+                        fill: st.text, 'font-size': 10, 'font-weight': 'bold' }, '+x（前向）');
+  }
+
+  /* 一条轨迹 → 折线 path。等比例：x 用 fit.s、z 也用 fit.s（只是方向相反）。 */
+  M.pathOf = function (fit, pts) {
+    var d = '', i, p;
+    for (i = 0; i < (pts || []).length; i++) {
+      if (!pts[i] || !isFinite(+pts[i][0]) || !isFinite(+pts[i][1])) { continue; }
+      p = M.projectPoint(fit, pts[i][0], pts[i][1]);
+      d += (d ? ' L ' : 'M ') + fmt(p.x, 2) + ' ' + fmt(p.y, 2);
+    }
+    return d || 'M 0 0';
+  };
+
+  function pathAttrs(fit, pts, color, width, dashed) {
+    var a = { d: M.pathOf(fit, pts), fill: 'none', stroke: color, 'stroke-width': width,
+              'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
+    if (dashed) { a['stroke-dasharray'] = M.DASH; }
+    return a;
+  }
+
+  function lastPoint(pts) {
+    var out = null, i;
+    for (i = 0; i < (pts || []).length; i++) {
+      if (pts[i] && isFinite(+pts[i][0]) && isFinite(+pts[i][1])) {
+        out = [+pts[i][0], +pts[i][1]];
+      }
+    }
+    return out;
+  }
+
+  /* 标签盒估算（不量 DOM，node 里也能量）：等宽粗体近似 + 内边距。 */
+  M.estimateBox = function (text, fontPx) {
+    var f = fontPx || 10;
+    return { w: 0.62 * f * String(text).length + 4, h: f * 1.35 };
+  };
+
+  /*
+   * 末端标注的候选位（纯函数，node 可测）。
+   *
+   * items = [{key, label, px, py, color}]（末端点的屏幕坐标）；
+   * 只做两件事：① 每个候选位算一个盒子；② 按「先来先占 + 逐位下移找空位」挑不重叠的那个。
+   *
+   * 为什么必须避让：11 枚全画时 11 个末端点挤在一小片区域（实测末端 key 标签互相压 7 对），
+   * 光靠上下交错只能把重叠从"全叠"降到"叠一半"。这里的规则是只保位、不丢标签。
+   * 返回与 items 等长的数组，每项 {x, y, box, kept}。
+   */
+  M.labelLayout = function (items, rect, opt) {
+    opt = opt || {};
+    var font = opt.font || 10;
+    var placed = [];
+    // 候选位顺序 = 由近及远（先原地、再上下半行、再整行…），最后才横移一档。
+    // 顺序很关键：由远及近会让标签莫名其妙飞到很远的地方，图看着像连错了线。
+    var DYS = [0], DXS = [0, 0.5, 1.0];
+    for (var n = 1; n <= 12; n++) { DYS.push(n); DYS.push(-n); }
+    return (items || []).map(function (it) {
+      var box = M.estimateBox(it.label, font);
+      var best = null, k, tx, ty, r, d, dx;
+      outer:
+      for (k = 0; k < DYS.length * DXS.length; k++) {
+        d = DYS[Math.floor(k / DXS.length)];
+        dx = DXS[k % DXS.length] * box.w;
+        tx = it.px + 7 + dx;
+        ty = it.py + d * box.h * 0.62;
+        tx = Math.min(Math.max(tx, rect.x + 2), rect.x + rect.w - box.w - 2);
+        ty = Math.min(Math.max(ty, rect.y + box.h / 2 + 2), rect.y + rect.h - box.h / 2 - 2);
+        // 盒子外扩 1.5 px 再判重叠：估算盒本身就不精确，留一点气口比"贴着边"好看
+        r = { x0: tx - 1.5, x1: tx + box.w + 1.5,
+              y0: ty - box.h / 2 - 1.5, y1: ty + box.h / 2 + 1.5 };
+        var clash = false;
+        for (var j = 0; j < placed.length; j++) {
+          var b = placed[j];
+          if (!(r.x1 <= b.x0 || b.x1 <= r.x0 || r.y1 <= b.y0 || b.y1 <= r.y0)) { clash = true; break; }
+        }
+        if (!clash) { best = { x: tx, y: ty, box: r, kept: true }; break outer; }
+        if (!best) { best = { x: tx, y: ty, box: r, kept: false }; }
+      }
+      placed.push(best.box);
+      return best;
+    });
+  };
+
+  /* 末端标注：key（基准弹加粗）+ 峰值过载 / 半径；位置由 labelLayout 避让。 */
+  function drawEnd(layer, fit, rect, items, st, baseIdx) {
+    var spots = M.labelLayout(items.map(function (it) {
+      return { key: it.key, label: it.label, px: it.px, py: it.py };
+    }), rect, { font: 10 });
+    var tail = [];
+    items.forEach(function (it, i) {
+      var s = spots[i];
+      el(layer, 'circle', { cx: it.px, cy: it.py, r: 2.2, fill: it.color, stroke: 'none' });
+      var isBase = (i === baseIdx);
+      // 让过位的标签拉一根细引线回末端点：不然读者不知道这行字说的是哪条轨迹
+      if (Math.abs(s.y - it.py) > 0.6 || Math.abs(s.x - it.px) > 10) {
+        el(layer, 'line', { x1: it.px, y1: it.py, x2: s.x - 1, y2: s.y,
+                            stroke: it.color, 'stroke-width': 0.5, 'stroke-opacity': 0.7 });
+      }
+      el(layer, 'text', { x: s.x, y: s.y + 3, 'text-anchor': 'start', fill: it.color,
+                          'font-size': isBase ? 10.5 : 10,
+                          'font-weight': isBase ? 'bold' : 'normal' }, it.label);
+      tail.push({ x: s.x, y: s.y + 3, isBase: isBase, text: it.sub });
+    });
+    // 第二行（峰值/半径）再走一次避让，压到别人的时候就干脆不写 —— 少一行比叠成一团强
+    var used = spots.map(function (s) { return s.box; });
+    tail.forEach(function (t) {
+      if (!t.text) { return; }
+      var b = M.estimateBox(t.text, 9);
+      var box = { x0: t.x, x1: t.x + b.w, y0: t.y + 11 - b.h / 2, y1: t.y + 11 + b.h / 2 };
+      var clash = false;
+      used.forEach(function (q) {
+        if (!(box.x1 <= q.x0 || q.x1 <= box.x0 || box.y1 <= q.y0 || q.y1 <= box.y0)) { clash = true; }
+      });
+      if (clash) { return; }
+      used.push(box);
+      el(layer, 'text', { x: t.x, y: t.y + 11, 'text-anchor': 'start', fill: st.text,
+                          'font-size': 9 }, t.text);
+    });
+  }
+
+  function drawLaunch(svg, fit, st) {
+    var o = M.projectPoint(fit, 0, 0);
+    el(svg, 'circle', { cx: o.x, cy: o.y, r: 3.6, fill: 'none', stroke: st.axis,
+                        'stroke-width': 1.2 });
+    el(svg, 'circle', { cx: o.x, cy: o.y, r: 1.2, fill: st.axis, stroke: 'none' });
+    el(svg, 'text', { x: o.x + 8, y: o.y - 6, 'text-anchor': 'start', fill: st.text,
+                      'font-size': 9.5 }, '发射点 (0, 0)');
+  }
+
+  function drawLegend(svg, rect, st) {
+    var x = rect.x + 10, y = rect.y + 18;
+    var g = el(svg, 'g', { 'class': 'm3d-legend' });
+    el(g, 'line', { x1: x, y1: y - 3.5, x2: x + 24, y2: y - 3.5, stroke: st.text,
+                    'stroke-width': 1.6 });
+    el(g, 'text', { x: x + 30, y: y, fill: st.text, 'font-size': 10 },
+       '左转轨迹（右转与它对称，未画）');
+    el(g, 'text', { x: x + 30, y: y + 16, fill: st.text, 'font-size': 9 },
+       '多弹多色，末端标 key 与峰值过载；基准弹加粗');
+    return g;
+  }
+
+  function drawHint(svg, rect, st, lines, centre) {
+    var x = centre ? rect.x + rect.w / 2 : rect.x + 12;
+    var y = centre ? rect.y + rect.h / 2 - 8 : rect.y + rect.h - 12 - (lines.length - 1) * 16;
+    for (var i = 0; i < lines.length; i++) {
+      el(svg, 'text', { x: x, y: y + i * 16, 'text-anchor': centre ? 'middle' : 'start',
+                        fill: st.text, 'font-size': 11 }, String(lines[i]));
+    }
+  }
+
+  // ============================================================ ⑤ 门面（冻结接口）
+  var last = null;   // 只有 setAlt 用得上
+
+  M.render = function (host, data, keys, baseKey, altM, speedMs) {
+    if (!host || typeof document === 'undefined') { throw new Error('render 需要 DOM 宿主'); }
+    var payload = (data && typeof data === 'object')
+      ? data : (((global && global.__MANEUVER__) || {}));
+    var st = M.styleOf(payload);
+    var view = M.VIEW;
+    var rect = M.rectOf(view);
+
+    clear(host);                                  // 重复调用先清空 —— 不许翻倍
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + view.w + ' ' + view.h);
+    svg.setAttribute('class', 'maneuver3d');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    host.appendChild(svg);
+    last = { host: host, data: data, keys: keys, baseKey: baseKey, altM: altM,
+             speedMs: speedMs };
+    bindZoom(host);
+
+    // 左栏给什么值就用什么值（不再取“最近一档”），轨迹由网格插值得到。
+    var wantAlt = isFinite(+altM) ? +altM : NaN;
+    var wantSpd = isFinite(+speedMs) ? +speedMs : NaN;
+    var alts = (payload.track_alt_m || []).map(function (a) { return M.kmLabel(a); }).join(' / ');
+    var spds = (payload.track_speed_ms || []).map(function (v) { return M.fmt(v, 0); }).join(' / ');
+
+    var hasKeys = (keys !== undefined && keys !== null);
+    var want = {};
+    if (hasKeys) { (keys || []).forEach(function (k) { want[String(k)] = 1; }); }
+
+    var picked = [], missing = [], seen = {}, anyClamped = false, anyInterp = false;
+    var order = hasKeys ? Object.keys(want)
+                        : ((payload.tracks || []).map(function (t) { return String(t.key); }));
+    order.forEach(function (k) {
+      if (seen[k]) { return; }
+      seen[k] = 1;
+      var t = M.trackFor(payload, k, wantAlt, wantSpd);
+      if (t) {
+        if (t.clamped) { anyClamped = true; }
+        if (t.interpolated) { anyInterp = true; }
+        picked.push(t);
+      } else {
+        missing.push(k);
+      }
+    });
+
+    // 只有左转一半 ⇒ 取景也只看左半边，否则右侧会留下一大片空白。
+    var pts = [];
+    picked.forEach(function (t) {
+      (t.left || []).forEach(function (p) { pts.push(p); });
+    });
+    var fit = M.fitPoints(pts, rect);
+    // 缩放：以图心为锚点把已有的等比例 s 乘上 zoom。等比例本身不动
+    //（x、z 仍共用同一个 s），所以放大后圆还是圆。
+    var z = M.zoomOf(host);
+    if (z.k !== 1) { fit = M.scaled(fit, z.k); }
+    fit.panX = z.x; fit.panY = z.y;
+    var out = { alt: wantAlt, speed: wantSpd, drawn: picked.length, missing: missing,
+                pixelsPerMeter: fit.s, zoom: z.k, interpolated: anyInterp,
+                clamped: anyClamped, fit: fit, error: null };
+
+    try {
+      clipDefs(svg, rect);
+      var layer = el(svg, 'g', { 'class': 'm3d-layer', 'clip-path': 'url(#m3d-clip)' });
+      drawRings(layer, fit, rect, st);
+      drawAxes(layer, fit, rect, st);
+
+      var baseKeyS = (baseKey === undefined || baseKey === null) ? '' : String(baseKey);
+      picked.forEach(function (t, i) {
+        if (String(t.key) === baseKeyS) { return; }          // 基准弹压最上层，第二轮画
+        var si = stableIndex(data, t.key);
+        var color = M.seriesColor(st.series_base, si.index, si.count);
+        var g = el(layer, 'g', { 'class': 'm3d-track', 'data-key': String(t.key) });
+        // ⚠ 2026-11-25 用户口径：**只留左转一半**。右转那条与它严格对称，
+        //   画出来只是把图拉宽一倍、反而看不清。对称性仍在数据层保留（tab_test 盯着）。
+        el(g, 'path', pathAttrs(fit, t.left, color, 1.9, false));
+      });
+      picked.forEach(function (t, i) {
+        if (String(t.key) !== baseKeyS) { return; }
+        var g2 = el(layer, 'g', { 'class': 'm3d-track m3d-base', 'data-key': String(t.key) });
+        el(g2, 'path', pathAttrs(fit, t.left, st.base_color, 3.1, false));
+      });
+      drawLaunch(layer, fit, st);
+
+      el(svg, 'rect', { x: rect.x, y: rect.y, width: rect.w, height: rect.h, fill: 'none',
+                        stroke: st.axis, 'stroke-width': 1 });
+
+      var labels = el(svg, 'g', { 'class': 'm3d-labels' });
+      /* 轨迹末端标记 / 引线 / 型号标签属于「数据」：它们随缩放移动，必须夹在框线里。
+         抬头、轴题、图例属于「版式」，本来就在框线外面（标题在上、轴题在下），不能一起裁。 */
+      var plotted = el(svg, 'g', { 'class': 'm3d-labels-plot',
+                                   'clip-path': 'url(#m3d-clip)' });
+      var items = [], baseIdx = -1;
+      picked.forEach(function (t, i) {
+        var isBase = (String(t.key) === baseKeyS);
+        if (isBase) { baseIdx = i; }
+        var si2 = stableIndex(data, t.key);
+        var color = isBase ? st.base_color : M.seriesColor(st.series_base, si2.index, si2.count);
+        var e = lastPoint(t.left);
+        items.push({ key: String(t.key),
+                     label: String(t.label || t.key) + (isBase ? '（基准）' : ''),
+                     sub: '峰值 ' + (isFinite(+t.peak_n_g) ? fmt(t.peak_n_g, 1) : '—') + ' G　半径 ' +
+                          (isFinite(+t.radius_m) ? M.kmLabel(t.radius_m) : '—'),
+                     px: e ? M.projectPoint(fit, e[0], e[1]).x : fit.cx,
+                     py: e ? M.projectPoint(fit, e[0], e[1]).y : fit.cy,
+                     color: color });
+      });
+      drawEnd(plotted, fit, rect, items, st, baseIdx);
+      drawLegend(labels, rect, st);
+
+      // 抬头 + 高度档
+      el(labels, 'text', { x: rect.x, y: 20, fill: st.text, 'font-size': 12.5,
+                           'font-weight': 'bold' }, '机动沙盒：始终按最大过载转弯（俯视）');
+      el(labels, 'text', { x: rect.x + rect.w, y: 20, 'text-anchor': 'end', fill: st.text,
+                           'font-size': 10 },
+         '高度 ' + (isFinite(wantAlt) ? M.kmLabel(wantAlt) : '—') + ' · 初速 ' +
+         (isFinite(wantSpd) ? fmt(wantSpd, 0) : '—') + ' m/s' +
+         (z.k !== 1 ? ' · 缩放 ' + fmt(z.k, 2) + 'x' : ''));
+
+      // 轴题
+      el(labels, 'text', { x: rect.x + rect.w / 2, y: rect.y + rect.h + 22,
+                           'text-anchor': 'middle', fill: st.text, 'font-size': 11 },
+         '前向距离 x（m）');
+      el(labels, 'text', { x: 16, y: rect.y + rect.h / 2, 'text-anchor': 'middle',
+                           fill: st.text, 'font-size': 11,
+                           transform: 'rotate(-90 16 ' + fmt(rect.y + rect.h / 2, 1) + ')' },
+         '横向 z（m），左转为正');
+
+      /* 空态的三种情形要分清（2026-12-05 用户实测：选了 6 枚非标准弹，页面只说
+         "该高度档没有可画的轨迹"，看着像坏了，其实是这些型号根本没有预计算轨迹）。 */
+      var allMissing = hasKeys && missing.length > 0 && missing.length === order.length;
+      if (!picked.length) {
+        if (hasKeys && !Object.keys(want).length) {
+          drawHint(svg, rect, st, ['尚未选择导弹。'], true);
+        } else if (allMissing) {
+          /* 全量覆盖之后，"没有轨迹"只剩两种可能：型号不在目录里，或内核明确算不出来。
+             把后者（带内核原话）写在图上（用户 2026-12-06 反馈：别再只说"该高度档没有"）。 */
+          var errs = {};
+          ((payload && payload.unmeasurable_missiles) || []).forEach(function (u) {
+            if (u && u.key) { errs[String(u.key)] = String(u.reason || ''); }
+          });
+          var lines = ['这些型号没有预计算轨迹。'];
+          order.forEach(function (k) {
+            if (lines.length >= 4) { return; }
+            var why = errs[k];
+            if (why) {
+              lines.push(String(k) + '：' + why.replace(/^[A-Za-z]+Error: /, ''));
+            }
+          });
+          if (lines.length === 1) {
+            lines.push('型号不在当前目录里，或需要完整版（本地）现算。');
+          }
+          drawHint(svg, rect, st, lines, true);
+        } else {
+          drawHint(svg, rect, st,
+                   ['该高度档没有可画的轨迹。', '可用档：' + (alts || '—')], true);
+        }
+      }
+      if (missing.length && !allMissing) {
+        drawHint(svg, rect, st,
+                 ['本档无预计算轨迹：' + missing.join('、'),
+                  '可用档：' + (alts || '—')], false);
+      }
+      out.labels = picked.length;
+    } catch (err) {
+      clear(svg);
+      el(svg, 'text', { x: 12, y: 24, fill: st.text, 'font-size': 12 },
+         String((err && err.message) || err));
+      out.error = String((err && err.message) || err);
+    }
+    return out;
+  };
+
+  /* 指针是否落在**画区（框线）**里 —— 用 viewBox 坐标判，不依赖任何 CSS 尺寸假设。
+     2026-12-04 用户口径：图3 的滚轮缩放只在框线内生效。
+     以前绑在整块宿主上：想滚页面的人指针落在卡片上就被吃掉滚动，一不留神就把图放大了。
+     判定用 getBoundingClientRect + preserveAspectRatio="xMidYMid meet" 的等比映射；
+     拿不到尺寸/坐标（无头环境、桩对象）时返回 true —— 宁可像以前那样能滚，也不要静默失灵。 */
+  function insidePlot(svgEl, ev) {
+    if (!svgEl || typeof svgEl.getBoundingClientRect !== 'function') { return true; }
+    var cr = svgEl.getBoundingClientRect();
+    if (!cr || !(cr.width > 0) || !(cr.height > 0)) { return true; }
+    var cx = +ev.clientX, cy = +ev.clientY;
+    if (!isFinite(cx) || !isFinite(cy)) { return true; }
+    var view = M.VIEW;
+    var sc = Math.min(cr.width / view.w, cr.height / view.h);
+    if (!(sc > 0)) { return true; }
+    var ox = cr.left + (cr.width - view.w * sc) / 2;
+    var oy = cr.top + (cr.height - view.h * sc) / 2;
+    var vx = (cx - ox) / sc, vy = (cy - oy) / sc;
+    var r = M.rectOf(view);
+    return vx >= r.x && vx <= r.x + r.w && vy >= r.y && vy <= r.y + r.h;
+  }
+  M.insidePlot = insidePlot;
+
+  /* 缩放：挂在宿主元素上一次（重画不重复绑）。
+     滚轮 = 以图心为锚点缩放（只在框线内响应）；双击 = 复位（同样只在框线内）。 */
+  function bindZoom(host) {
+    if (!host || host._m3dZoomBound) { return; }
+    host._m3dZoomBound = true;
+    host.addEventListener('wheel', function (ev) {
+      if (!last) { return; }
+      // 框线外**不拦截**：直接放行，页面照常滚动（这就是这条口径的全部意义）。
+      if (!insidePlot(host.querySelector ? host.querySelector('svg') : null, ev)) { return; }
+      ev.preventDefault();
+      var z = M.zoomOf(host);
+      var factor = Math.pow(1.0015, -ev.deltaY);        // 向上滚 = 放大
+      var k2 = Math.min(ZOOM.max, Math.max(ZOOM.min, z.k * factor));
+      if (Math.abs(k2 - z.k) < 1e-6) { return; }
+      // 以**图心**为锚点：不需要任何屏幕→图内坐标换算，
+      // 所以滚轮在任何 CSS 尺寸下都严格一致（不会出现“滚一下跳两下”）。
+      M.zoomSet(host, k2, z.x, z.y);
+      M.redraw();
+    }, { passive: false });
+    // ⚠ 2026-11-25 用户口径：**去掉拖拽平移**。
+    //   原因：拖拽不跟手（"拖 1 结果动了 2"）。拖拽要正确必须把屏幕像素与图内坐标精确对齐，而图是
+    //   等比例缩放到宿主宽度的（viewBox + preserveAspectRatio），CSS 宽度与 viewBox 宽度不等，
+    //   一个 CSS 像素不等于一个 viewBox 单位 —— 每次移动都会被放大一倍。
+    //   降级：只留滚轮缩放（锚点在图心）与卡片按钮，完全不依赖坐标换算。
+    host.addEventListener('dblclick', function (ev) {
+      if (!insidePlot(host.querySelector ? host.querySelector('svg') : null, ev)) { return; }
+      M.zoomSet(host, 1, 0, 0);
+      M.redraw();
+    });
+  }
+
+  /* 按缓存的缩放/平移重画（不重新解析数据）。 */
+  M.redraw = function () {
+    if (!last) { return null; }
+    return M.render(last.host, last.data, last.keys, last.baseKey, last.altM,
+                    last.speedMs);
+  };
+
+  M.resetZoom = function (host) {
+    M.zoomSet(host, 1, 0, 0);
+    return M.redraw();
+  };
+
+  /* 换参数重画（用上一次 render 的入参；还没 render 过就返回 null）。 */
+  M.setView = function (altM, speedMs) {
+    if (!last) { return null; }
+    return M.render(last.host, last.data, last.keys, last.baseKey, altM, speedMs);
+  };
+
+  M.ready = true;
+
+  if (typeof module !== 'undefined' && module.exports) { module.exports = M; }
+  global.MANEUVER3D = M;
+})(typeof window !== 'undefined' ? window : globalThis);

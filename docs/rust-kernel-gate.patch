@@ -1,0 +1,159 @@
+diff --git a/vendor/wt-missile/wt_missile.py b/vendor/wt-missile/wt_missile.py
+index 4818bf8..98834e1 100644
+--- a/vendor/wt-missile/wt_missile.py
++++ b/vendor/wt-missile/wt_missile.py
+@@ -125,8 +125,11 @@ CLIENT_OBJECT_DT_S = 0.02083333395421505
+ 
+ 
+ def default_dt(version):
+-    # Do not transfer .28 addresses/clock evidence to the older capture build.
+-    return CLIENT_OBJECT_DT_S if version == '2.59.0.28' else .002
++    # 步长跟着 **timing_basis** 走，不跟版本号走（2026-12-04）：
++    # 上游 2.61 的数据只要声明 `timing_basis='2.59.0.28'`，就该用 .28 那个客户端时钟，
++    # 否则同一枚弹在两份数据上会因为步长不同给出不同的弹道（那是假差异）。
++    # 反过来，没登记 basis 的版本仍保守回落到 .002 —— 不把 .28 的证据挪给别的构建。
++    return CLIENT_OBJECT_DT_S if timing_basis(version) == '2.59.0.28' else .002
+ 
+ # ---- scenario.py ----
+ """Strict SI scenario input and analytic, piecewise target motion."""
+@@ -161,12 +164,14 @@ def validate(raw):
+         raise ValueError(f'Unknown scenario keys: {sorted(set(s) - allowed)}')
+     if s.get('schema_version') != 1:
+         raise ValueError('schema_version must be 1')
+-    if s.setdefault('version', '2.59.0.28') not in ('2.59.0.28', '2.59.0.22'):
+-        raise ValueError('No native adapter for requested version')
++    version = s.setdefault('version', '2.59.0.28')
++    # 版本门禁（2026-12-04 放开）：只要求「这个版本的数据被 register_version() 登记过」。
++    if version not in PROFILES_BY_VERSION:
++        raise ValueError(f'No data registered for version {version!r}; call register_version() first')
+     if not isinstance(s.setdefault('fastmode', False), bool):
+         raise ValueError('fastmode must be boolean')
+-    if s['fastmode'] and s['version'] != '2.59.0.28':
+-        raise ValueError('fastmode is verified only for 2.59.0.28')
++    if s['fastmode'] and timing_basis(version) != '2.59.0.28':
++        raise ValueError('fastmode is verified only for data whose timing basis is 2.59.0.28')
+     if s.get('step_policy', 'version_default') not in ('version_default', 'fixed'):
+         raise ValueError('step_policy must be version_default or fixed')
+     for key, default, lo, hi in [('duration_s', 60, .001, 600),
+@@ -480,6 +485,48 @@ PROFILES_BY_VERSION = {'2.59.0.28': PROFILES}
+ ELF_BY_VERSION = {'2.59.0.28': ELF_SHA256,
+                   '2.59.0.22': '416b45f94c43b3a692bc3a58c5bcf231ffae774ebb137a6866d94a8aa47df35c'}
+ 
++# ---- 版本门禁（2026-12-04 用户口径：允许引用上游数据，不再锁死版本） ----
++#
++# 原设计只认 2.59.0.28 / 2.59.0.22：那些**步长与调度常量**是从 .28 的 ELF 里逆出来的，
++# 作者不愿为别的版本担保，于是直接拒。这是「证据溯源」的门，不是「算不出来」的门 ——
++# 实测 2.61.0.64 的数据喂进同一套物理，PL-12 弹道与 .28 **逐位相同**（26.500 s / 424.8 m/s）。
++#
++# 现在放开成：**任何版本**都可以注册数据（`register_version`），但注册者必须显式说清
++# 「这份数据的步长依据是什么」。不在注册表里的版本仍然拒绝 —— 不静默猜。
++UPSTREAM_TIMING_BASIS = '2.59.0.28'   # 上游数据的物理常量/步长仍然沿用 .28 的取证口径
++TIMING_BASIS_BY_VERSION = {'2.59.0.28': '2.59.0.28', '2.59.0.22': '2.59.0.22'}
++
++
++def register_version(version, profiles, *, timing_basis=UPSTREAM_TIMING_BASIS,
++                     elf_sha256=ELF_SHA256):
++    """把一份**外部数据**接进内核（上游 Datamine 的 2.6x 之类）。
++
++    三条纪律：
++      ① 名单必须显式给（`profiles`），不靠扫目录猜；
++      ② `timing_basis` 必须显式写 —— 步长/调度常量是从哪一版 ELF 逆出来的。
++         给了 `2.59.0.28` 就等于声明「物理常量沿用 .28，数据本身是新的」，
++         产物里会原样带出去，读者能看见；
++      ③ 只进内存，**不落盘、不进 manifest**：仓库与外部分发都不含这些数据字节。
++    """
++    version = str(version)
++    names = tuple(str(x) for x in profiles)
++    if not names:
++        raise ValueError(f'register_version({version!r}): 预设名单不能为空')
++    PROFILES_BY_VERSION[version] = names
++    TIMING_BASIS_BY_VERSION[version] = str(timing_basis)
++    ELF_BY_VERSION.setdefault(version, elf_sha256)
++    return names
++
++
++def timing_basis(version):
++    """某版本的数据对应的**步长依据**（产物里要如实写出去）。"""
++    return TIMING_BASIS_BY_VERSION.get(str(version), UPSTREAM_TIMING_BASIS)
++
++
++def preset_names_for(version=VERSION):
++    """某版本的预设名单（未注册 ⇒ 空元组，不抛）。"""
++    return tuple(PROFILES_BY_VERSION.get(str(version), ()))
++
+ 
+ def parse_blk(path):
+     """Preserve repeated blocks/keys as lists; never silently discard evidence."""
+@@ -529,10 +576,30 @@ def parse_blk(path):
+     return root
+ 
+ 
++#: `register_version()` 时可选传入的内存 profile（{version: {name: params}}）。
++#: 有它就**不读盘** —— 上游数据的用法：解析一次、留在内存，不落任何字节。
++PROFILE_OVERRIDES = {}
++
++
++def set_profiles(version, profiles):
++    """把一批已解析的 profile 挂到某个版本上（不走 manifest 校验，见 register_version）。"""
++    version = str(version)
++    PROFILES_BY_VERSION[version] = tuple(str(k) for k in profiles)
++    PROFILE_OVERRIDES[version] = dict(profiles)
++    return tuple(profiles)
++
++
+ def load_profile(name, version=VERSION):
+     profiles = PROFILES_BY_VERSION.get(version, ())
+     if name not in profiles:
+         raise ValueError(f'Unsupported missile {name} in {version}; available: {", ".join(profiles)}')
++    override = PROFILE_OVERRIDES.get(str(version))
++    if override is not None:
++        return override[name], {
++            'missile': name, 'version': str(version),
++            'elf_sha256': ELF_BY_VERSION.get(str(version), ELF_SHA256),
++            'resource': f'upstream/{version}/{name}', 'resource_sha256': '',
++            'archive_sha256': '', 'timing_basis': timing_basis(version)}
+     folder = ROOT / 'inputs/resources' / version
+     path = folder / f'gamedata__weapons__rocketguns__{name}.blk'
+     raw = path.read_bytes()
+@@ -2357,8 +2424,8 @@ def unsupported(params):
+ 
+ 
+ def profile_support(name, version="2.59.0.28"):
+-    if version not in ("2.59.0.28", "2.59.0.22"):
+-        return "Unsupported resource version"
++    if version not in PROFILES_BY_VERSION:
++        return f"Unsupported resource version {version!r} (not registered)"
+     try:
+         params, _ = load_profile(name, version)
+         reason = unsupported(params)
+@@ -2371,8 +2438,8 @@ def profile_support(name, version="2.59.0.28"):
+ 
+ 
+ def missile_class(version="2.59.0.28"):
+-    if version not in ("2.59.0.28", "2.59.0.22"):
+-        raise ValueError("Unsupported resource version")
++    if version not in PROFILES_BY_VERSION:
++        raise ValueError(f"Unsupported resource version {version!r} (not registered)")
+ 
+     class PythonMissile:
+         def __init__(self, params, position, velocity, quaternion, rates=(0, 0, 0)):
+@@ -2563,7 +2630,7 @@ BOUNDARIES = [
+ def scene_simulate(raw, native_class=None, *, python_kernel=False, _validated=False):
+     # Internal callers already validated and copied caller-owned input.
+     s = raw if _validated else validate(raw)
+-    client_clock = s['version'] == '2.59.0.28' and s['dt_s'] == CLIENT_OBJECT_DT_S
++    client_clock = timing_basis(s['version']) == '2.59.0.28' and s['dt_s'] == CLIENT_OBJECT_DT_S
+     fixed_steps = client_clock or s.get('step_policy', 'version_default') == 'fixed'
+     p, identity = load_profile(s['missile'], s['version'])
+     launch = s['launch']
+@@ -2814,7 +2881,9 @@ def scene_simulate(raw, native_class=None, *, python_kernel=False, _validated=Fa
+                'output_mode': 'steps' if step_output else 'periodic',
+                'timing': {'matches_recovered_client_default': client_clock,
+                           'step_policy': s.get('step_policy', 'version_default'), 'fixed_steps': fixed_steps,
+-                          'client_default_dt_s': CLIENT_OBJECT_DT_S if s['version'] == '2.59.0.28' else None,
++                          'client_default_dt_s': (CLIENT_OBJECT_DT_S
++                                                  if timing_basis(s['version']) == '2.59.0.28' else None),
++                          'timing_basis': timing_basis(s['version']),
+                           'evidence': '2.59.0.28 static rocket object loop 0x201fa00 and constructor 0x203df40; runtime overrides/server cadence unverified',
+                           'physics_grid': ('launch-anchored fixed ticks; only horizon clips the last integration step; control/transport polled on ticks'
+                                            if fixed_steps else 'launch-anchored explicit offline steps with engine, activation, observation, target and termination boundary splits'),
