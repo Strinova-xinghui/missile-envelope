@@ -1,0 +1,100 @@
+# 历史版本回填：把旧 tag 的产物归档到 versions/<tag>/（与主工作流同一个 gh-pages 分支）。
+#
+# 为什么单独一个工作流：回填是一次性/按需的，不能混进每小时的主刷新；
+# 它只写 versions/，不碰站点页面（避免把站点切到旧版）。
+#
+# 用法：gh workflow run backfill-versions.yml -f tags="2.58.0.35,2.56.0.46"
+name: backfill-versions
+on:
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: "逗号分隔的上游 tag（如 2.58.0.35,2.56.0.46）"
+        required: true
+      skip_existing:
+        description: "versions/<tag> 已存在就跳过"
+        type: boolean
+        default: true
+permissions:
+  contents: write
+concurrency:
+  group: backfill-versions
+  cancel-in-progress: false
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: 取已发布的站点（gh-pages，写入 versions/）
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: gh
+          fetch-depth: 1
+
+      - name: 取源码快照（lastest）
+        uses: actions/checkout@v4
+        with:
+          ref: lastest
+          path: src
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v4
+        with:
+          path: .cache/wt-missile
+          key: kernel-${{ hashFiles('src/vendor/wt-missile/wt_missile.py') }}
+
+      - uses: actions/cache@v4
+        with:
+          path: src/results/cache/maneuver
+          key: maneuver-${{ hashFiles('src/vendor/wt-missile/wt_missile.py', 'src/src/missile_sim/maneuver.py') }}-${{ github.run_id }}
+          restore-keys: |
+            maneuver-${{ hashFiles('src/vendor/wt-missile/wt_missile.py', 'src/src/missile_sim/maneuver.py') }}-
+
+      - name: 逐版本算 + 归档
+        env:
+          PYTHONPATH: ${{ github.workspace }}/src/src
+          TAGS: ${{ inputs.tags }}
+          SKIP_EXISTING: ${{ inputs.skip_existing }}
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet numpy matplotlib
+          done_any=0
+          for raw in $(echo "$TAGS" | tr "," " "); do
+            [ -z "$raw" ] && continue
+            if [ "$SKIP_EXISTING" = "true" ] && [ -f "gh/versions/$raw/meta.json" ]; then
+              echo "== $raw：已归档，跳过"
+              continue
+            fi
+            echo "== $raw：取上游快照"
+            rm -rf "$RUNNER_TEMP/dm"
+            git clone --depth 1 --filter=blob:none --sparse \
+              --branch "$raw" https://github.com/gszabi99/War-Thunder-Datamine.git "$RUNNER_TEMP/dm"
+            ( cd "$RUNNER_TEMP/dm" && git sparse-checkout set \
+                aces.vromfs.bin_u/gamedata/weapons/rocketguns lang.vromfs.bin_u/lang )
+            echo "== $raw：算（三要素 + 机动）"
+            ( cd src && python scripts/refresh_from_upstream.py \
+                --datamine "$RUNNER_TEMP/dm" --ref "$raw" --force )
+            echo "== $raw：归档"
+            ( cd src && python scripts/archive_version.py --tag "$raw" \
+                --out "$GITHUB_WORKSPACE/gh/versions/$raw" )
+            done_any=1
+          done
+          if [ "$done_any" = "0" ]; then echo "没有需要回填的版本"; fi
+
+      - name: 只提交 versions/
+        run: |
+          cd gh
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -d versions ]; then git add versions; fi
+          if git diff --cached --quiet; then
+            echo "versions/ 无变化"
+            exit 0
+          fi
+          git commit -q -m "archive: 回填历史版本"
+          git push origin gh-pages
