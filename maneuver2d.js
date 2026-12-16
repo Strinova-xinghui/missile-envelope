@@ -257,13 +257,57 @@
     return -1;
   };
 
-  /* 选中集合 → 型号行。没给 keys（undefined / null）就全画；空数组就一个都不画。 */
+  /* 选中集合 → 型号行。没给 keys（undefined / null）就全画；空数组就一个都不画。
+     keys 可以是旧字符串 key，也可以是实例 {key, tag}（P2）：带 tag 的实例用壳塞进来的
+     dataByTag[tag]（或 VERSIONSTORE.resolve 的结果）取对应版本的数据；加载中/失败/该版本没有这枚 ⇒ 跳过。 */
+  function cloneRow(r) {
+    var o = {};
+    Object.keys(r).forEach(function (k) { o[k] = r[k]; });
+    return o;
+  }
+  /* 某个归档版本的数据：优先问 VERSIONSTORE（还没加载 / 失败且不能回退 ⇒ null）。
+     加载失败时 VERSIONSTORE.maneuverOf 给出本地数据的回退包装 {data, fallback:true, error}。 */
+  function tagInfo(data, tag) {
+    var V = global.VERSIONSTORE, got = null;
+    if (typeof M.resolveData === 'function') {
+      // 壳（node 探针 / app.js 每次渲染前）可以把版本数据直接挂进来；优先于加载器
+      var r = M.resolveData(String(tag));
+      if (r) { got = { data: r.maneuver || r.data || r, fallback: !!r.fallback, error: r.error || '' }; }
+    }
+    if (!got && V && typeof V.maneuverOf === 'function') {
+      var w = V.maneuverOf(String(tag));
+      if (w) { got = { data: w.data, fallback: !!w.fallback, error: w.error || '' }; }
+    }
+    if (!got && data && data.byTag && data.byTag[tag]) {
+      got = { data: data.byTag[tag], fallback: false, error: '' };
+    }
+    return got;
+  }
+  M.tagInfo = tagInfo;
+  /* 壳在每次渲染前把已加载的版本数据挂到 M._dataOf（tag → data），供带 tag 的实例取数。 */
+  M._dataOf = {};
+  M.resolveData = function (tag) { return M._dataOf[String(tag)] || null; };
   M.missilesOf = function (data, keys) {
     var rows = (data && data.missiles) || [];
     if (keys === undefined || keys === null) { return rows.slice(); }
-    var want = {};
-    (keys || []).forEach(function (k) { want[String(k)] = 1; });
-    return rows.filter(function (r) { return r && want[String(r.key)]; });
+    if (keys === undefined || keys === null) { return rows.slice(); }
+    var out = [];
+    (keys || []).forEach(function (k) {
+      var it = (k && typeof k === 'object') ? k : { key: String(k), tag: null };
+      var key = String(it.key), tag = it.tag ? String(it.tag) : null;
+      var got = tag ? tagInfo(data, tag) : { data: data, fallback: false, error: '' };
+      if (!got || !got.data) { return; }
+      ((got.data.missiles) || []).forEach(function (r) {
+        if (!r || String(r.key) !== key) { return; }
+        if (!tag) { out.push(r); return; }             // 旧行为：本地数据直接给原行
+        if (out.some(function (o) { return o.inst === (key + '@' + tag); })) { return; }
+        var o = cloneRow(r);
+        o.inst = key + '@' + tag; o.tag = tag;
+        o.fallback = !!got.fallback; o.error = got.error || '';
+        out.push(o);
+      });
+    });
+    return out;
   };
 
   /* 沿折线线性取值；两端截到端点（不发明表外数据）。 */
@@ -353,7 +397,7 @@
     ((model && model.series) || []).forEach(function (s) {
       var y = M.interpY(s.dry, q);
       if (y === null || !isFinite(y)) { return; }
-      out.push({ key: s.key, label: s.label, color: s.color,
+      out.push({ key: s.key, inst: s.inst || s.key, label: s.label, color: s.color,
                  is_base: !!s.is_base, n: +y, q: +q });
     });
     out.sort(function (a, b) { return b.n - a.n; });
@@ -393,10 +437,24 @@
       return { error: '左栏没有选中型号（或这份数据里没有它们）', series: [], style: st };
     }
     var base = (baseKey === undefined || baseKey === null) ? '' : String(baseKey);
+    // 实例配色（P2）：按实例从 VERSIONSTORE.palette 取（同名不同版本不再同色）；没有 store 时退回旧口径。
+    var V = global.VERSIONSTORE;
+    // 带 tag 的实例从合并后的 d.byTag 取行（tagInfo 在 M.renderEnvelope 里已按 tag 挂好）；
+    // 本地数据（无 tag）仍从 d.missiles 直接取行。
+    var VV = global.VERSIONSTORE;
+    if (typeof M.resolveData === 'function') {
+      // 每个 tag 的数据就在 d.byTag 里；让 missilesOf 的 tagInfo 读得到（本模型作用域内的 d）
+      d.byTag = d.byTag || {};
+    }
+    var insts = rows.map(function (r) { return { key: String(r.key), tag: r.tag || null }; });
+    var pal = (V && typeof V.palette === 'function') ? V.palette(st, insts, base) : {};
     var series = [], ymax = 0, qmax = 0;
     qs.forEach(function (q) { if (q > qmax) { qmax = q; } });
-    rows.forEach(function (r) {
-      var rank = M.rankOf(d, r.key);
+    rows.forEach(function (r, rIdx) {
+      var inst = r.inst || String(r.key);
+      // 配色优先级：VERSIONSTORE.palette（按实例）→ 旧口径按目录名次 rankOf；
+      // 两者都拿不到时按实例在本次选择里的次序转开色相（同名两实例也不许撞色）。
+      var rank = pal[inst] ? M.rankOf(d, r.key) : rIdx;
       /* 只有一条曲线：**空重**口径（用户 2026-11-25 口径：统一用空重，不再区分两个质量）。
          旧记录里叫 n_dry；新记录叫 n_max；两个都认（读旧产物不致于白屏）。 */
       var dry = [];
@@ -411,10 +469,15 @@
       if (mDry !== null) { note += ' · 空重 ' + M.fmt(mDry, 1) + ' kg'; }
       var dly = num(r.delay_s);
       if (dly !== null && dly > 0) { note += ' · 机动延迟 ' + M.fmt(dly, 2) + ' s'; }
+      var lab = String(r.label || r.key);
+      if (r.fallback) { lab = lab + '（本地回退）'; note = '版本 ' + r.tag + ' 加载失败'; }
+      else if (V && typeof V.displayName === 'function' && r.tag) { lab = V.displayName(r.key, r.tag); }
+      else if (r.tag) { lab = lab + ' (' + r.tag + ')'; }
+      if (r.tag && !r.fallback) { note += ' · 归档版本 ' + r.tag; }
       series.push({
-        key: String(r.key), label: String(r.label || r.key), rank: rank,
-        color: M.seriesColor(st, rank, String(r.key) === base),
-        is_base: String(r.key) === base,
+        key: String(r.key), inst: inst, tag: r.tag || null, label: lab, rank: rank,
+        color: pal[inst] || M.seriesColor(st, rank, inst === base),   // rank<0（版本里排行取不到）退回 point_color
+        is_base: inst === base,
         n_cmd: nCmd, q_cross_kpa: num(r.q_cross_kpa),
         dry: dry, note: note, ref_n: null
       });
@@ -703,6 +766,16 @@
   M.renderEnvelope = function (host, data, keys, baseKey) {
     if (!host || typeof document === 'undefined') { throw new Error('renderEnvelope 需要 DOM 宿主'); }
     clear(host);
+    var tagKeys = (keys || []).filter(function (k) { return k && typeof k === 'object' && k.tag; });
+    if (tagKeys.length) {
+      // 带归档版本的实例：把加载好的版本数据汇成 byTag 交给模型（按需，未加载/失败不画，除非已回退）
+      var byTag = {};
+      tagKeys.forEach(function (k) { var g = tagInfo(data, k.tag); if (g) { byTag[k.tag] = g.data; } });
+      var merged = {};
+      Object.keys(data || {}).forEach(function (kk) { merged[kk] = data[kk]; });
+      merged.byTag = byTag;
+      data = merged;
+    }
     var model = M.envelopeModel(data, keys, baseKey);
     var st = model.style || M.styleOf(data);
     var svg = svgRoot(host, M.VIEW, 'maneuver2d m2d-envelope');
@@ -731,7 +804,7 @@
     /* 标签放线旁：先画线，再统一排标签（扇形分布 + 引线，不管与线重合）。 */
     var tagItems = [];
     model.series.forEach(function (s) {
-      var g = el(svg, 'g', { 'class': 'm2d-series', 'data-key': s.key });
+      var g = el(svg, 'g', { 'class': 'm2d-series', 'data-key': s.key, 'data-inst': s.inst || s.key });
       el(g, 'title', {}, s.label + '：' + s.note);
       if (s.dry.length >= 2) {
         el(g, 'path', { d: polyD(s.dry, axis, rect, proj), fill: 'none', stroke: s.color,
@@ -769,7 +842,7 @@
       if (s.dry.length) {
         var tip = s.dry[s.dry.length - 1];
         var pt = proj(tip[0], tip[1]);
-        tagItems.push({ key: s.key, label: s.label, color: s.color,
+        tagItems.push({ key: s.inst || s.key, label: s.label, color: s.color,
                         is_base: s.is_base, ax: pt.x, ay: pt.y, tip: tip });
       }
     });
@@ -789,7 +862,7 @@
     var cutTag = el(gCut, 'text', { 'font-size': 9.5, 'font-weight': 'bold',
                                     fill: st.point_color });
     var cutMarks = model.series.map(function (s) {
-      var g = el(gCut, 'g', { 'class': 'm2d-cut-mark', 'data-key': s.key });
+      var g = el(gCut, 'g', { 'class': 'm2d-cut-mark', 'data-key': s.key, 'data-inst': s.inst || s.key });
       el(g, 'title', {}, s.label + '：截线动压处的 n_max');
       return {
         s: s,
@@ -835,9 +908,9 @@
         }
       });
       var byKey = {};
-      pts.forEach(function (it) { byKey[it.p.key] = it; });
+      pts.forEach(function (it) { byKey[it.p.inst || it.p.key] = it; });
       cutMarks.forEach(function (m) {
-        var it = byKey[m.s.key];
+        var it = byKey[m.s.inst || m.s.key];
         if (!it) {
           m.dot.setAttribute('r', 0);
           m.lead.setAttribute('x1', 0); m.lead.setAttribute('x2', 0);
