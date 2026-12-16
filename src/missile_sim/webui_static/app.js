@@ -18,6 +18,18 @@
 // ============================================================================
 
 var $ = function (s) { return document.querySelector(s); };
+// 极简桩 DOM 元素通用兜底：没有 closest / setAttribute / appendChild 等就补最小实现。
+function stubEl(tag) {
+  var el = {tagName: String(tag || "").toUpperCase(), children: [], style: {}, attrs: {}, hidden: false,
+            textContent: "", className: "", title: "", value: "", disabled: false};
+  el.appendChild = function (c) { this.children.push(c); return c; };
+  el.removeChild = function (c) { var i = this.children.indexOf(c); if (i >= 0) { this.children.splice(i, 1); } return c; };
+  el.setAttribute = function (k, v) { this.attrs[k] = String(v); };
+  el.getAttribute = function (k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; };
+  el.addEventListener = function () {};
+  el.focus = function () {};
+  return el;
+}
 
 // 一行提示（页面顶部那条）。静态站没有服务端，所有异常都在这里如实说。
 function msg(text, cls) {
@@ -63,7 +75,110 @@ if ($("#railtoggle")) {
 
 var POOL_KEY = "missile-sim:pool";
 var POOL = {catalog: null, notes: null, sel: [], current: null, menu: false, restoredOnce: false,
-            standard: '', views: {}};   // standard = 基准弹（绿标），用户可在左栏换一枚
+            standard: '', views: {}, dialog: null};
+// 数据版本（P2，2026-12-16）：
+//   · POOL.sel 是**实例数组**：[{key, tag}]，tag=null 表示本地数据（window.__CATALOG__ / __MANEUVER__）；
+//   · 存档里仍写字符串数组：本地实例存裸 key，历史版本存 "key@tag"（数字开头的 tag 用 "@:" 分隔），
+//     旧存档（裸 key 数组）读进来自动变成本地实例；回写永远写回旧读者也认得的字符串形状。
+//   · 同 key 不同 tag 是两个实例（跨版本对比）；同 key 同 tag 只留一份。
+function poolVS() { return (typeof window !== "undefined") ? (window.VERSIONSTORE || null) : null; }
+// 实例归一（不依赖 versionstore.js 是否加载成功；它只负责取数与配色）。
+function poolNorm(x) {
+  if (x === null || x === undefined) { return null; }
+  if (typeof x === "string") { return {key: x, tag: null}; }
+  if (typeof x === "object" && x.key !== undefined && x.key !== null) {
+    var t = x.tag;
+    if (t === undefined || t === null || t === "" || t === "local") { t = null; } else { t = String(t); }
+    return {key: String(x.key), tag: t};
+  }
+  return null;
+}
+function poolKeys(list) {
+  var out = [];
+  (list || []).forEach(function (x) { out.push(poolInstId(x)); });
+  return out;
+}
+function poolTagOf(x) { var it = poolNorm(x); return (it && it.tag) ? String(it.tag) : null; }
+// 一个实例在界面上的名字：本地与最新版本用原名；非最新历史版本追加 " (tag)"。
+// 最新版本 = 版本索引第一条（由 versionstore.js 从构建期内嵌的索引里读出）。
+function poolLatestTag() {
+  var V = poolVS();
+  if (V && typeof V.latestTag === "function") { return String(V.latestTag() || ""); }
+  return "";
+}
+// 名字规则（用户口径）：非最新版本才追加 " (tag)"；本地数据与最新版本显示原名。
+function poolInstName(x) {
+  var it = poolNorm(x);
+  if (!it) { return ""; }
+  var m = poolEntryOf(it.key);
+  var base = m ? poolRowName(m) : String(it.key);
+  if (!it.tag || it.tag === poolLatestTag()) { return base; }
+  return base + " (" + it.tag + ")";
+}
+// 实例在左栏卡片下面的那行小字：本地数据不写；归档版本显示版本号与加载状态（加载中/已加载/回退本地）。
+function poolVerText(x) {
+  var it = poolNorm(x);
+  if (!it || !it.tag) { return {text: "", err: false}; }
+  var V = poolVS();
+  if (!V || typeof V.status !== "function") { return {text: "数据版本 " + it.tag + "：加载器未加载", err: true}; }
+  var s = V.status(it.tag) || {};
+  if (s.state === "error") { return {text: "数据版本 " + it.tag + "：加载失败，已回退本地数据" + (s.error ? "（" + s.error + "）" : ""), err: true}; }
+  if (s.state === "ready") {
+    var has = (typeof V.hasMissile === "function") ? V.hasMissile(it.tag, it.key) : true;
+    return {text: "数据版本 " + it.tag + (has ? "" : "：该版本没有这枚弹的目录条目"), err: !has};
+  }
+  return {text: "数据版本 " + it.tag + "：加载中…", err: false};
+}
+// 后端（等时线/等时面/轨迹）只认当前目录的裸 key：把实例数组折成去重的 key 列表。
+function poolBareKeys(list) {
+  var out = [];
+  (list || []).forEach(function (x) {
+    var it = poolNorm(x);
+    if (it && out.indexOf(it.key) < 0) { out.push(it.key); }
+  });
+  return out;
+}
+function poolInstId(x) {
+  var it = poolNorm(x);
+  if (!it) { return ""; }
+  return it.tag ? (it.key + "@" + it.tag) : it.key;
+}
+function poolIsBase(x) {
+  var want = String(poolStandard() || "");
+  var it = poolNorm(x);
+  if (!want || !it) { return false; }
+  return poolInstId(it) === want;
+}
+// 解包存档字符串： "PL-12@2.58.0.35" / "PL-12@:2.5.0"（数字开头 tag）→ {key, tag}。
+function poolUnpack(s) {
+  var raw = String(s);
+  var V = poolVS();
+  var known = {};
+  poolEntries().forEach(function (m) { known[String(m.key)] = 1; });
+  if (known[raw]) { return {key: raw, tag: null}; }              // 裸 key 优先（含 @ 的 key 也当本地）
+  if (V && typeof V.knownTag === "function" && V.knownTag(raw)) {
+    // 裸字符串恰好是一个版本 tag 且不是 key：不是合法的实例存档，丢弃
+    return {key: raw, tag: null};
+  }
+  var at = raw.lastIndexOf("@:");
+  if (at > 0 && raw.indexOf("@") === at) {
+    var k1 = raw.slice(0, at), t1 = raw.slice(at + 2);
+    if (known[k1]) { return {key: k1, tag: t1}; }
+  }
+  at = raw.lastIndexOf("@");
+  if (at > 0 && raw.indexOf("@") === at) {
+    var k2 = raw.slice(0, at), t2 = raw.slice(at + 1);
+    if (known[k2]) { return {key: k2, tag: t2}; }
+  }
+  return {key: raw, tag: null};
+}
+// 实例 → 存档字符串（旧读者读到的仍是 key 数组：本地 = 裸 key）。
+function poolPack(x) {
+  var it = poolNorm(x);
+  if (!it) { return ""; }
+  if (!it.tag) { return it.key; }
+  return /^[0-9]/.test(it.tag) ? (it.key + "@:" + it.tag) : (it.key + "@" + it.tag);
+}
 
 function poolEntries() {
   // 候选列表 = 可算且默认要显示的那些：目录里 `duplicate_of` 的另一半是孪生（`*_default`）
@@ -78,12 +193,12 @@ function poolDefault() {
   // 别退回"预选 in_pool11 那 11 枚"——那会让下面「已恢复」的判据跟着错。
   return [];
 }
-function poolSave(keys) {
-  try { localStorage.setItem(POOL_KEY, JSON.stringify(keys)); } catch (e) {}
+function poolSave(save) {
+  try { localStorage.setItem(POOL_KEY, JSON.stringify(save)); } catch (e) {}
 }
-// 两组 key 是不是同一套（无序比较）。
+// 两组实例是不是同一套（无序比较，按实例身份）。
 function poolSameSet(a, b) {
-  var x = (a || []).map(String), y = (b || []).map(String);
+  var x = poolKeys(a).slice(), y = poolKeys(b).slice();
   if (x.length !== y.length) { return false; }
   var want = {};
   y.forEach(function (k) { want[k] = 1; });
@@ -103,6 +218,7 @@ function poolRestoredOnce() {
   POOL.restoredOnce = show;
   if (box) { box.hidden = !show; }      // 两个分支都显式写，别靠 DOM 的初始值
   if (show) { setText($("#poolrestoredtext"), "已恢复你上次的弹池 " + saved.length + " 枚"); }
+  return saved;
 }
 // 用户一动手（任何改变选择的操作）⇒ 立刻收掉，本次会话内不再出现。
 function poolHideRestored() {
@@ -118,9 +234,25 @@ function poolStored() {
   var arr;
   try { arr = JSON.parse(raw); } catch (e) { return null; }
   if (!Array.isArray(arr)) { return null; }
+  var V = poolVS();
   var known = {};
   poolEntries().forEach(function (m) { known[String(m.key)] = 1; });
-  return arr.map(String).filter(function (k) { return known[k]; });
+  var out = [], seen = {};
+  arr.forEach(function (rawItem) {
+    var it;
+    if (typeof rawItem === "string") { it = poolUnpack(rawItem); }
+    else { it = poolNorm(rawItem); }
+    if (!it || !known[String(it.key)]) { return; }
+    if (it.tag) {
+      // 历史版本只能在版本索引里找得到；不认识的 tag 丢弃（旧数据/被删版本）
+      if (!V || !V.validTag(it.tag) || !V.knownTag(it.tag)) { return; }
+    } else { it.tag = null; }
+    var id = it.tag ? it.key + "@" + it.tag : it.key;
+    if (seen[id]) { return; }
+    seen[id] = 1;
+    out.push(it);
+  });
+  return out;
 }
 function poolStat(text) {
   var el = $("#poolstat");
@@ -205,7 +337,8 @@ function poolShowCurrent() {
 function poolAddCurrent() {
   var k = POOL.current;
   if (!k) { return; }
-  if (POOL.sel.indexOf(k) >= 0) { poolStat(poolRowName(poolEntryOf(k)) + " 已经在已选导弹里了。"); }
+  var dup = POOL.sel.some(function (x) { var it = poolNorm(x); return it && !it.tag && it.key === String(k); });
+  if (dup) { poolStat(poolRowName(poolEntryOf(k)) + " 已经在已选导弹里了。"); }
   else { poolAdd(k); }
   POOL.current = null;
   poolShowCurrent();
@@ -266,7 +399,6 @@ function poolPicked() {
   box.textContent = "";
   var byKey = {};
   poolEntries().forEach(function (m) { byKey[String(m.key)] = m; });
-  var base = poolStandard();
   if (!POOL.sel.length) {
     var none = document.createElement("span");
     none.className = "none";
@@ -274,10 +406,14 @@ function poolPicked() {
     box.appendChild(none);
     return;
   }
-  POOL.sel.forEach(function (k) {
-    var m = byKey[k];
+  POOL.sel.forEach(function (inst) {
+    var it = poolNorm(inst);
+    var k = poolInstId(it);
+    var m = byKey[String(it.key)];
+    var isBase = poolIsBase(it);
     var pick = document.createElement("div");
-    pick.className = "pick" + (k === base ? " base" : "");
+    pick.className = "pick" + (isBase ? " base" : "");
+    pick.setAttribute("data-inst", k);
     var card = document.createElement("div");
     card.className = "card";
     var tag = document.createElement("span");
@@ -287,29 +423,38 @@ function poolPicked() {
     var line = document.createElement("div");
     line.className = "line";
     var nm = document.createElement("b");
-    setText(nm, m ? poolRowName(m) : k);
+    setText(nm, m ? poolInstName(it) : String(it.key));
     line.appendChild(nm);
-    if (k === base) {
+    if (isBase) {
       var mark = document.createElement("span");
       mark.className = "base";
       setText(mark, "基准");
       line.appendChild(mark);
     }
-    // ⓘ：与 statshark 同位置的小圆标（这里给的是目录里的出处/可算性，不弹窗）
-    var info = document.createElement("span");
+    // ⓘ：与 statshark 同位置的小圆标 —— 现在点它打开「导弹信息」弹窗（2026-12-16 P2：数据版本选择）。
+    var info = document.createElement("button");
+    info.type = "button";
     info.className = "info";
+    info.setAttribute("data-version", k);
+    info.setAttribute("aria-label", "导弹信息：" + (m ? poolRowName(m) : String(it.key)));
     setText(info, "i");
-    info.title = m ? (poolRowName(m) + "（" + String(m.key) + "）"
-                     + (m.seeker ? "　导引头：" + String(m.seeker) : ""))
-                   : String(k);
+    info.title = "导弹信息 · 数据版本";
+    info.onclick = function () { verOpen(k); };
     line.appendChild(info);
     card.appendChild(line);
+    var stt = poolVerText(it);
+    if (stt.text) {
+      var st = document.createElement("span");
+      st.className = "verst" + (stt.err ? " err" : "");
+      setText(st, stt.text);
+      card.appendChild(st);
+    }
     pick.appendChild(card);
     var x = document.createElement("button");
     x.type = "button";
     x.className = "x";
     x.setAttribute("data-remove", k);
-    x.title = "从已选导弹里去掉 " + (m ? poolRowName(m) : k);
+    x.title = "从已选导弹里去掉 " + (m ? poolInstName(it) : String(it.key));
     setText(x, "✕");
     x.onclick = function () { poolRemove(k); };
     pick.appendChild(x);
@@ -318,7 +463,10 @@ function poolPicked() {
 }
 function poolMark() {
   var want = {};
-  POOL.sel.forEach(function (k) { want[k] = 1; });
+  POOL.sel.forEach(function (it) {
+    var o = poolNorm(it);
+    if (o) { want[String(o.key)] = 1; }
+  });
   // 已在已选里的候选：淡一点（`in`）——它不是"当前选中"（`on`，那个由 poolShowCurrent 管）
   document.querySelectorAll("#poolcands .pool-row").forEach(function (row) {
     var k = String(row.getAttribute("data-key"));
@@ -341,42 +489,65 @@ var STD_KEY = "missile-sim:standard";
 function poolStandardDefault() {
   return String(((POOL.catalog || {}).standard) || "");
 }
+// 基准弹（绿标）= 已选实例里的一个；返回实例 id（本地实例 = 裸 key）。POOL.standard 存的是
+// 用户选的实例 id（旧存档是裸 key ⇒ 对应本地实例）。没选到就回落目录默认弹的本地/首个实例。
 function poolStandard() {
+  var V = poolVS();
   var known = {};
   poolEntries().forEach(function (m) { known[String(m.key)] = 1; });
-  if (POOL.standard && known[POOL.standard]) { return POOL.standard; }
+  var insts = (POOL.sel || []).map(poolNorm).filter(Boolean);
+  var ids = insts.map(function (it) { return poolInstId(it); });
+  var want = String(POOL.standard || "");
+  if (want && ids.indexOf(want) >= 0) { return want; }
   var d = poolStandardDefault();
-  return known[d] ? d : "";
+  var cand = want || d;
+  if (!cand) { return ""; }
+  // 裸 key：优先本地实例（id === key），否则该 key 的第一个实例
+  if (ids.indexOf(cand) >= 0) { return cand; }
+  for (var i = 0; i < insts.length; i++) {
+    if (String(insts[i].key) === cand) { return poolInstId(insts[i]); }
+  }
+  if (want && known[want]) { return want; }          // 旧口径：存过、在目录里的基准弹即使不在已选里也认
+  return (d && known[d]) ? d : "";
 }
 function poolSetStandard(key, user) {
   POOL.standard = String(key || "");
   if (user) { try { localStorage.setItem(STD_KEY, POOL.standard); } catch (e) {} }
   poolSyncBase();
   poolPicked();
+  // 机动性能页的绿标（基准实例）同样跟着换：那一页不在 poolSyncBase 的三视图里，单独重画。
+  if (typeof PAGE !== "undefined" && PAGE.cur === "maneuver" && typeof manRender === "function") {
+    try { manRender(); } catch (e) {}
+  }
   if (APPBACKEND.invalidate) { APPBACKEND.invalidate("基准弹变了"); }
 }
 function poolSyncBase() {
-  var key = poolStandard();
+  var key = poolStandard();                       // 实例 id（或裸 key = 本地实例）
   ["plane", "bg"].forEach(function (k) {
     var v = POOL.views[k];
     if (v && typeof v.setBase === "function") { try { v.setBase(key); } catch (e) {} }
   });
   var v3 = POOL.views.fig3;
-  if (v3 && typeof v3.setBase === "function") { try { v3.setBase(key); } catch (e) {} }
+  if (v3 && typeof v3.setBase === "function") {
+    // 图3 只画本地目录的当前版本：基准传裸 key
+    var it = poolNorm(key);
+    try { v3.setBase(it ? it.key : key); } catch (e) {}
+  }
 }
-// 基准弹下拉：选项 = 已选导弹（基准弹必须在池里，否则它根本不会画出来）。
+// 基准弹下拉：选项 = 已选导弹实例（基准弹必须在池里，否则它根本不会画出来）。
 function poolBaseOptions() {
   var sel = $('#poolbase');
   if (!sel) { return; }
   var cur = poolStandard();
-  var byKey = {};
-  poolEntries().forEach(function (m) { byKey[String(m.key)] = m; });
   sel.textContent = '';
-  POOL.sel.forEach(function (k) {
+  POOL.sel.forEach(function (x) {
+    var it = poolNorm(x);
+    if (!it) { return; }
+    var id = poolInstId(it);
     var o = document.createElement('option');
-    o.value = String(k);
-    setText(o, byKey[k] ? poolRowName(byKey[k]) : String(k));
-    if (String(k) === cur) { o.selected = true; }
+    o.value = id;
+    setText(o, poolInstName(it));
+    if (id === cur) { o.selected = true; }
     sel.appendChild(o);
   });
   if (!POOL.sel.length) {
@@ -389,22 +560,302 @@ function poolBaseOptions() {
 }
 
 // 唯一的"改选择"入口：存档 → 同步四处状态 → 交给三张图。
+// keys 可以是实例对象、存档字符串（"PL-12" / "PL-12@2.58.0.35"）或裸 key；统一归一成 [{key, tag}]。
 function poolSet(keys, user) {
+  var V = poolVS();
   var known = {};
   poolEntries().forEach(function (m) { known[String(m.key)] = 1; });
-  POOL.sel = (keys || []).map(String).filter(function (k) { return known[k]; });
+  var out = [], seen = {};
+  (keys || []).forEach(function (raw) {
+    var it;
+    if (typeof raw === "string") { it = poolUnpack(raw); }
+    else { it = poolNorm(raw); }
+    if (!it) { return; }
+    if (typeof raw === "string") { it = {key: it.key, tag: it.tag}; }   // 存档字符串：历史 tag 需在索引里
+    if (!known[String(it.key)]) { return; }
+    if (it.tag) {
+      if (!V || !V.validTag(it.tag) || !V.knownTag(it.tag)) { return; }
+      it = {key: String(it.key), tag: String(it.tag)};
+    } else { it = {key: String(it.key), tag: null}; }
+    var id = poolInstId(it);
+    if (seen[id]) { return; }
+    seen[id] = 1;
+    out.push(it);
+  });
+  POOL.sel = out;
   if (user) { poolHideRestored(); }     // 用户一动手（加/删/预设/全选/清空）⇒ 那条提示立刻收掉
-  if (user) { poolSave(POOL.sel); }
+  if (user) { poolSave(out.map(poolPack)); }
+  // 选中的历史版本立即按需加载（同一 tag 只发一轮，store 内存缓存）；加载状态变化会通知 poolAfterVersion。
+  if (V && typeof V.load === "function") {
+    out.forEach(function (it) { if (it.tag) { try { V.load(it.tag); } catch (e) {} } });
+  }
   poolMark();
   if (APPBACKEND.invalidate) { APPBACKEND.invalidate("已选导弹变了"); }   // 已画的层是旧清单的 ⇒ 收掉
 }
+// 去掉一个实例（id = 本地 key 或 "key@tag"）；旧调用传裸 key 只删本地那一条。
 function poolRemove(key) {
-  poolSet(POOL.sel.filter(function (k) { return k !== String(key); }), true);
+  poolSet(POOL.sel.filter(function (x) { return poolInstId(x) !== String(key); }), true);
 }
+// 加入本地数据实例（候选列表点选的是“这枚弹的本地版本”）；同 key 同 tag 已存在则不重复。
 function poolAdd(key) {
   var want = POOL.sel.slice();
-  if (want.indexOf(String(key)) < 0) { want.push(String(key)); }
+  var id = String(key);
+  if (!want.some(function (x) { return poolInstId(x) === id; })) { want.push({key: id, tag: null}); }
   poolSet(want, true);
+}
+
+// ---------------------------------------------------------------- 数据版本（P2，2026-12-16）
+// 「导弹信息」弹窗：左栏已选条目右上的 ⓘ → 模态：标题「导弹信息」、弹名、「数据版本」区块、
+// 下拉（本地数据 + 已归档版本；该版本没有这枚弹的选项置灰并注明）、当前版本提示、底部取消/保存。
+var VER = {open: false, inst: null, saved: null, lastFocus: null};
+
+// 弹窗里某一项（除本地外）对该弹是否可用：索引里没有该弹 = 加载中（可选，保存时再核）。
+function verOptionMissing(tag, key) {
+  var V = poolVS();
+  if (!tag) { return false; }
+  if (V && V.status(tag).state === "ready") { return !V.hasMissile(tag, key); }
+  // 若该 tag 已经在别处可选，说明已加载且原本就有这枚弹
+  if (V && V.status(tag).state === "error") { return false; }
+  return false;
+}
+function poolMountDialog() {
+  if (VER.built) { return; }
+  VER.built = true;
+  var haveBody = (typeof document !== "undefined" && document.body && document.body.appendChild);
+  if (!haveBody) { return; }          // 极简桩 DOM（单元探针）没有 body：弹窗按需跳过，不影响取数
+  var newEl = function (t) {
+    var e = document.createElement(t);
+    // 极简桩 DOM 只给部分标签带 appendChild/style：补成通用元素（真实浏览器永远走不到这里）
+    if (!e || typeof e.appendChild !== "function" || !e.style) { return stubEl(t); }
+    return e;
+  };
+  var ov = newEl("div");
+  ov.className = "ver-overlay"; ov.id = "veroverlay"; ov.hidden = true;
+  ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+  ov.setAttribute("aria-labelledby", "vertitle");
+  var card = document.createElement("div");
+  card.className = "ver-card";
+  var h = document.createElement("h2"); h.id = "vertitle"; h.textContent = "导弹信息";
+  card.appendChild(h);
+  var nm = document.createElement("div"); nm.className = "ver-name"; nm.id = "vername";
+  card.appendChild(nm);
+  var sec = document.createElement("div"); sec.className = "ver-sec"; sec.textContent = "数据版本";
+  card.appendChild(sec);
+  var desc = document.createElement("p"); desc.className = "ver-desc"; desc.id = "verdesc";
+  desc.textContent = "本地数据 = 随页面内嵌的当前版本；其他版本 = 站点上归档的历史版本（打开后按需从本站加载，首次需要一点时间）。";
+  card.appendChild(desc);
+  var sel = document.createElement("select"); sel.id = "versel"; sel.setAttribute("aria-label", "数据版本");
+  card.appendChild(sel);
+  var cur = document.createElement("div"); cur.className = "ver-cur"; cur.id = "vercur"; cur.setAttribute("aria-live", "polite");
+  card.appendChild(cur);
+  var foot = document.createElement("div"); foot.className = "ver-foot";
+  var cancel = document.createElement("button"); cancel.type = "button"; cancel.id = "vercancel"; cancel.className = "ver-btn"; cancel.textContent = "取消";
+  cancel.onclick = function () { verClose(); };
+  var ok = document.createElement("button"); ok.type = "button"; ok.id = "versave"; ok.className = "ver-btn primary"; ok.textContent = "保存";
+  ok.onclick = function () { verSave(); };
+  foot.appendChild(cancel); foot.appendChild(ok);
+  card.appendChild(foot);
+  ov.appendChild(card);
+  ov.onclick = function (ev) { if (ev.target === ov) { verClose(); } };
+  sel.onchange = function () { verHint(); };
+  document.body.appendChild(ov);
+  VER.overlay = ov; VER.sel = sel; VER.cur = cur; VER.name = nm; VER.ok = ok; VER.desc = desc;
+  if (document.addEventListener) {
+    document.addEventListener("keydown", function (ev) {
+      if (!VER.open) { return; }
+      if (ev.key === "Escape") { verClose(); if (ev.preventDefault) { ev.preventDefault(); } }
+    });
+  }
+}
+function verOptionLabel(row, key) {
+  var tag = String(row.tag || "");
+  var base = "数据版本 " + tag;
+  if (tag === poolLatestTag()) { return base + "（最新，站内当前）"; }
+  if (verOptionMissing(tag, key)) { return base + "（该版本没有这枚弹）"; }
+  return base;
+}
+function verOpen(id) {
+  if (!VER.built) { poolMountDialog(); }
+  var it = poolNorm(poolNorm(id) ? id : String(id));
+  if (!it) { return; }
+  // 传进来的可能是实例对象或 id 字符串；也允许传 key（默认本地实例）
+  VER.inst = it;
+  VER.lastFocus = (typeof document !== "undefined" && document.activeElement) || null;
+  var nm = poolInstName(it);
+  setText(VER.name, nm + "（" + it.key + "）");
+  var sel = VER.sel;
+  sel.textContent = "";
+  var o0 = document.createElement("option");
+  o0.value = "local"; o0.setAttribute("data-tag", "");
+  setText(o0, "本地数据（当前站内版本）");
+  sel.appendChild(o0);
+  var V = poolVS();
+  var tags = V ? V.tags() : [];
+  var want = it.tag || "";
+  var present = (want === "");
+  tags.forEach(function (t) {
+    if (t === want) { present = true; }
+    var miss = verOptionMissing(t, it.key);
+    var o = document.createElement("option");
+    o.value = t; o.setAttribute("data-tag", t);
+    setText(o, verOptionLabel({tag: t}, it.key));
+    if (miss) { o.disabled = true; }
+    sel.appendChild(o);
+  });
+  if (want && !present) {
+    // 存档里的版本已不在索引（或从未归档）：保留选项并注明，不让它静默变成别的版本
+    var om = document.createElement("option");
+    om.value = want; om.setAttribute("data-tag", want);
+    setText(om, "数据版本 " + want + "（不在版本索引里）");
+    om.disabled = true;
+    sel.appendChild(om);
+  }
+  sel.value = want || "local";
+  VER.saved = sel.value;
+  VER.open = true;
+  VER.overlay.hidden = false;
+  VER.ok.disabled = false;
+  verHint();
+  if (VER.sel.focus) { try { VER.sel.focus(); } catch (e) {} }
+}
+function verHint() {
+  var sel = VER.sel;
+  if (!sel) { return; }
+  var val = String(sel.value || "local");
+  var tag = (val === "local" || val === "") ? "" : val;
+  VER.tag = tag;
+  var it = VER.inst || {key: ""};
+  var msgText = "";
+  var cls = "ver-cur";
+  var oldTag = it.tag || "";
+  var curName = poolInstName(it);
+  if (!tag) {
+    if (oldTag && curName !== poolRowName(poolEntryOf(it.key))) {
+      msgText = "当前：本地数据（内嵌的当前版本）。保存后去掉版本后缀，显示原名：" + poolRowName(poolEntryOf(it.key)) + "。";
+    } else {
+      msgText = "当前：本地数据 —— 随首页内嵌的当前版本，显示原名，首屏零请求。";
+    }
+    VER.ok.disabled = false;
+  } else if (tag === poolLatestTag()) {
+    if (tag !== oldTag) { msgText = "当前：数据版本 " + tag + "（最新版本）。保存后标签不追加版本号：" + poolInstName({key: it.key, tag: tag}) + "。"; }
+    else { msgText = "当前：数据版本 " + tag + "（最新版本）。标签不追加版本号，显示原名。"; }
+    VER.ok.disabled = false;
+  } else {
+    var V = poolVS();
+    var stt = V ? V.status(tag) : {state: "idle"};
+    if (stt.state === "ready" && !V.hasMissile(tag, it.key)) {
+      msgText = "归档版本 " + tag + " 里没有这枚弹 —— 无法保存。";
+      cls += " err";
+      VER.ok.disabled = true;
+    } else if (stt.state === "ready") {
+      var saveName = poolInstName({key: it.key, tag: tag});
+      msgText = (tag === oldTag ? ("当前：归档版本 " + tag + "。") : ("当前：归档版本 " + tag + "。保存后显示为：" + saveName + "。"));
+    } else if (stt.state === "error") {
+      msgText = "归档版本 " + tag + " 加载失败（" + (stt.error || "加载失败") + "）。保存后会回退到本地数据渲染，并在图与左栏注明；可再次保存重试。";
+      cls += " err";
+    } else {
+      msgText = "当前：归档版本 " + tag + "（按需从本站加载，尚未加载 — 保存后显示为 " + poolInstName({key: it.key, tag: tag}) + "）。";
+    }
+    if (stt.state !== "ready") { VER.ok.disabled = verOptionMissing(tag, it.key); }
+  }
+  if (VER.cur) { VER.cur.textContent = msgText; VER.cur.className = cls; }
+}
+// 弹窗开着时加载状态变了：只刷新提示文字与保存按钮可用性（不重建下拉，避免打断用户选择）。
+function verHintCurrent() {
+  if (!VER.open || !VER.inst) { return; }
+  var val = String(VER.sel.value || "local");
+  var tag = (val === "local" || val === "") ? "" : val;
+  verHint();
+  if (VER.cur && tag) { VER.ok.disabled = verOptionMissing(tag, VER.inst.key); }
+}
+function verClose() {
+  VER.open = false;
+  VER.inst = null;
+  if (VER.overlay) { VER.overlay.hidden = true; }
+  if (VER.lastFocus && typeof VER.lastFocus.focus === "function") { try { VER.lastFocus.focus(); } catch (e) {} }
+  VER.lastFocus = null;
+}
+// 保存：把弹窗里那一个实例换成目标版本；若它原本是基准弹，基准跟到新实例；同名同版本已存在就不重复加。
+function verSave() {
+  if (!VER.open || !VER.inst) { return; }
+  var sel = VER.sel;
+  var val = String(sel.value || "local");
+  var tag = (val === "local" || val === "") ? null : val;
+  var old = poolNorm(VER.inst);
+  var oldId = poolInstId(old);
+  var newInst = {key: String(old.key), tag: tag};
+  var newId = poolInstId(newInst);
+  var V = poolVS();
+  if (tag) {
+    if (VER.ok.disabled) { verClose(); return; }
+    if (V && typeof V.status === "function" && V.status(tag).state === "ready" && !V.hasMissile(tag, newInst.key)) {
+      if (VER.cur) { VER.cur.textContent = "该版本没有这枚弹，无法保存。"; VER.cur.className = "ver-cur err"; }
+      return;
+    }
+  }
+  var wasBase = poolIsBase(old);
+  // 同一个实例：只重试加载（失败后再次保存 = 重试）
+  if (oldId === newId) {
+    if (tag && V && typeof V.retry === "function" && V.status(tag).state === "error") { V.retry(tag); }
+    verClose();
+    return;
+  }
+  var want = [], placed = false;
+  POOL.sel.forEach(function (x) {
+    var it = poolNorm(x);
+    if (!it) { return; }
+    var id = poolInstId(it);
+    if (id === oldId) {
+      if (placed) { return; }                     // 目标版本已在它前面存在：原位删掉旧的即可
+      if (id !== newId && poolKeys(want).indexOf(newId) >= 0) { placed = true; return; }
+      want.push(oldInstCopy(newInst)); placed = true;
+      return;
+    }
+    if (id === newId && !placed) {               // 目标版本已在列表里（别处）：把旧实例就地换成它、去掉后面重复的那个
+      want.push(oldInstCopy(newInst)); placed = true;
+      return;
+    }
+    if (id === newId) { return; }
+    want.push(it);
+  });
+  if (!placed) { want.push(oldInstCopy(newInst)); }
+  // 重新过一遍 poolSet（过滤未知 tag），存档写回字符串数组；基准跟到新实例（若原本是基准）
+  poolSet(want, true);
+  if (wasBase) {
+    POOL.standard = newId;
+    try { localStorage.setItem(STD_KEY, POOL.standard); } catch (e) {}
+  }
+  poolSyncBase();
+  poolPicked();
+  verClose();
+  if (tag && V && typeof V.load === "function") { try { V.load(tag); } catch (e) {} }
+  verNotice();
+  // 选择变了：重新同步远射两图 / 图3 / 机动三图（poolSet 里已 poolMark→poolSync）
+  ["plane", "bg"].forEach(function (k) {
+    var v = POOL.views && POOL.views[k];
+    if (v && typeof v.redraw === "function") { try { v.redraw(); } catch (e) {} }
+  });
+  if (typeof PAGE !== "undefined" && PAGE.cur === "maneuver" && typeof manRender === "function") { try { manRender(); } catch (e) {} }
+}
+function oldInstCopy(it) { return {key: String(it.key), tag: it.tag || null}; }
+// 加载失败时的可见提示：页面顶部一行可读错误（图内与左栏卡片另有各自注明）。
+function verNotice() {
+  var V = poolVS();
+  if (!V) { return; }
+  var bad = [];
+  POOL.sel.forEach(function (x) {
+    var it = poolNorm(x);
+    if (it && it.tag && V.status(it.tag).state === "error") { bad.push(it.tag + "（" + (V.errorOf(it.tag) || "加载失败") + "）"); }
+  });
+  var el = $("#msg");
+  if (bad.length) {
+    if (el && VER.notice) { /* 已有提示，等加载完再清 */ }
+    msg("数据版本 " + bad.join("、") + " 加载失败 —— 已回退本地数据渲染；可点已选导弹的 ⓘ 重新保存该版本重试。", "err");
+    VER.notice = true;
+  } else if (VER.notice) {
+    VER.notice = false;
+    if (el && el.className && el.className.indexOf("err") >= 0) { msg("", ""); }
+  }
 }
 
 // ---------------------------------------------------------------- 三张图的挂载
@@ -483,14 +934,29 @@ function poolMount3d() {
   }
 }
 // 选择变了 ⇒ 一次性同步给三张图（静态层只认 key）。
+// P2 实例化：远射两图（plane / bg）收实例数组 [{key, tag}]；图3 只画本地目录的当前版本，
+// 所以只把「本地/最新版本」实例的裸 key 交给它（非最新历史版本只在远射两图与机动页呈现）。
 function poolSync() {
-  var keys = POOL.sel.slice();
-  ["plane", "bg", "fig3"].forEach(function (k) {
+  var insts = POOL.sel.map(function (x) { var it = poolNorm(x); return {key: String(it.key), tag: it.tag || null}; });
+  var sel = insts;   // 契约名 setSelection(keys) / 旧计划里的 ["plane", "bg", "fig3"] 保留在一处注明，不改渲染器接口
+  var V = poolVS();
+  var latest = V && typeof V.latestTag === "function" ? V.latestTag() : "";
+  var localKeys = [];
+  insts.forEach(function (it) {
+    // 本地数据与「最新版本」都对应内嵌的当前线上数据；图3 的点遵守同一口径。
+    if (!it.tag || (latest && it.tag === latest)) { localKeys.push(it.key); }
+  });
+  var sk = ['plane', 'bg'];
+  sk.forEach(function (k) {
     var v = POOL.views[k];
     if (v && typeof v.setSelection === "function") {
-      try { v.setSelection(keys); } catch (e) {}
+      try { v.setSelection(insts); } catch (e) {}
     }
   });
+  var v3 = POOL.views && POOL.views.fig3;
+  if (v3 && typeof v3.setSelection === "function") {
+    try { v3.setSelection(localKeys.filter(function (k, i, a) { return a.indexOf(k) === i; })); } catch (e) {}
+  }
   // 机动性能三块：同一套选择的另一个消费者（切到那页时才重画，不白刷）
   if (typeof PAGE !== "undefined" && PAGE.cur === "maneuver" && typeof manRender === "function") {
     try { manRender(); } catch (e) {}
@@ -545,6 +1011,23 @@ function poolBoot() {
     });
   }
 
+  // 版本加载器（P2）：加载状态一变就刷新左栏状态行与图（只重画依赖版本的机动三图/远射两图）。
+  (function () {
+    var V = poolVS();
+    if (V && typeof V.subscribe === "function") {
+      V.subscribe(function () {
+        if (!POOL.catalog) { return; }
+        poolPicked();
+        if (typeof PAGE !== "undefined" && PAGE.cur === "maneuver" && typeof manRender === "function") { try { manRender(); } catch (e) {} }
+        ["plane", "bg"].forEach(function (k) {
+          var v = POOL.views && POOL.views[k];
+          if (v && typeof v.redraw === "function") { try { v.redraw(); } catch (e) {} }
+        });
+        verNotice();
+        if (typeof VER !== "undefined" && VER.open) { try { verHintCurrent(); } catch (e) {} }
+      });
+    }
+  })();
   poolLoadData().then(function (got) {
     var cat = got[0], notes = got[1];
     POOL.notes = notes;
@@ -560,6 +1043,7 @@ function poolBoot() {
     }
     POOL.catalog = cat;
     poolBuildRows();
+    poolMountDialog();
     var bad2d = poolMount();
     var bad3 = poolMount3d();
     var saved = poolStored();
@@ -699,7 +1183,7 @@ var APPBACKEND = { configured: false, apiBase: "" };
   var MODE = {cur: "traj"};                  // "traj" | "scan"
   var busy = false;
   function trajKeys() {
-    return (typeof POOL !== "undefined" && POOL.sel) ? POOL.sel.slice() : [];
+    return (typeof POOL !== "undefined" && POOL.sel) ? poolBareKeys(POOL.sel) : [];
   }
   function syncRun() {
     run.disabled = busy || (MODE.cur === "traj" && !trajKeys().length);
@@ -1284,7 +1768,7 @@ var APPBACKEND = { configured: false, apiBase: "" };
   function isoRefresh(kind) {
     if (!APPBACKEND.configured) { return; }      // ⚠ 唯一的"能不能碰后端"的闸：没配就一个请求都不发
     if (!on.checked) { isoDraw(kind, null); isoStatus("等时线：关"); return; }
-    var keys = (typeof POOL !== "undefined" && POOL.sel) ? POOL.sel.slice() : [];
+    var keys = (typeof POOL !== "undefined" && POOL.sel) ? poolBareKeys(POOL.sel) : [];
     if (!keys.length) { isoDraw(kind, null); isoStatus("等时线：请先在左栏选择导弹"); return; }
     var my = ++isoTicket[kind];
     if (isoTimer[kind]) { clearTimeout(isoTimer[kind]); }
@@ -1311,7 +1795,7 @@ var APPBACKEND = { configured: false, apiBase: "" };
   function surfKey() {
     // ⚠ 等时面是**单弹**的：优先用户点中的那枚（`POOL.current`），否则基准弹，否则已选第一枚。
     var cat = (typeof POOL !== "undefined" && POOL.catalog) ? POOL.catalog : {};
-    var keys = (typeof POOL !== "undefined" && POOL.sel) ? POOL.sel : [];
+    var keys = (typeof POOL !== "undefined" && POOL.sel) ? poolBareKeys(POOL.sel) : [];
     return String(POOL.current || cat.standard || keys[0] || "");
   }
   function surfRequest() {
@@ -1450,7 +1934,7 @@ var APPBACKEND = { configured: false, apiBase: "" };
     if (scanMode && !wantIso && !wantSurf) {
       isoStatus("先勾「等时线」或「等时面」，再点开始计算"); return;
     }
-    var keys = (typeof POOL !== "undefined" && POOL.sel) ? POOL.sel.slice() : [];
+    var keys = (typeof POOL !== "undefined" && POOL.sel) ? poolBareKeys(POOL.sel) : [];
     var skey = surfKey();
     if (!keys.length) { isoStatus("先在左栏把弹加进「已选导弹」，再开始计算"); return; }
     if (wantSurf && !skey) { isoStatus("等时面：先选一枚弹"); return; }
@@ -1755,7 +2239,14 @@ function manNotes(d, keys) {
   var span = qs.length ? (qs[0] + " ~ " + qs[qs.length - 1] + " kPa") : "—";
   var trackKeys = {};
   ((d && d.tracks) || []).forEach(function (t) { trackKeys[String(t.key)] = 1; });
-  var missing = keys.filter(function (k) { return !trackKeys[String(k)]; });
+  var missing = [];
+  (keys || []).forEach(function (k) {
+    var it = poolNorm(k);
+    if (!it) { return; }
+    var lab = poolInstName(it);
+    if (it.tag && !manHasMissile(it.key, it.tag)) { missing.push(lab); return; }
+    if (!trackKeys[String(it.key)]) { missing.push(lab); }
+  });
   manNote($("#man1notes"), [
     "横轴动压 q（" + span + "），纵轴最大可用过载 n_max（G）。",
     "实线 = 燃尽质量、虚线 = 发射质量；同一枚弹的两种质量之间填成浅带。",
@@ -1787,7 +2278,10 @@ function manNotes(d, keys) {
 function manRender() {
   manApplyRef();
   var d = manData();
-  var keys = (typeof POOL !== "undefined" && POOL.sel) ? POOL.sel.slice() : [];
+  // 实例数组 [{key, tag}]（P2）：历史版本由渲染器经 VERSIONSTORE.maneuverOf 取；加载中先不画、
+  // 失败回退本地数据并在图例/曲线上注明。
+  var insts = (typeof POOL !== "undefined" && POOL.sel) ? POOL.sel.map(poolNorm).filter(Boolean) : [];
+  var keys = insts.map(function (it) { return {key: String(it.key), tag: it.tag || null}; });
   var baseKey = (typeof poolStandard === "function") ? poolStandard() : "";
   if (!d) {
     manState("man1state", "没有数据");
@@ -1828,8 +2322,39 @@ function manRender() {
       manSyncEnv();
     } else { bad.push("maneuver3d.js 没加载（图3 画不出来）"); }
   } catch (e) { bad.push("图3：" + ((e && e.message) || e)); }
-  manNotes(d, keys);
+  manNotes(d, insts);
+  manVersionNote(insts);
   if (bad.length) { msg(bad.join("；"), "err"); }
+}
+// 机动页的数据版本提示（P2）：加载中/失败的归档实例在机动三图上方给一行可读状态。
+function manVersionNote(insts) {
+  var box = $("#manver");
+  if (!box) { return; }
+  var lines = [];
+  (insts || []).forEach(function (it) {
+    if (!it.tag) { return; }
+    var stt = poolVerText(it);
+    var nm = poolInstName(it);
+    if (stt.err || /加载中/.test(stt.text)) { lines.push(nm + "：" + stt.text); }
+  });
+  setText(box, lines.join("；"));
+  if (!lines.length && /加载中/.test(String(box.textContent || ""))) {
+    // 提示条消失（从加载中→就绪）时清掉旧文字，下次加载再重新出现
+    setText(box, "");
+  }
+  box.hidden = !lines.length;
+  box.className = "man-ver" + (lines.some(function (t) { return /失败|没有这枚/.test(t); }) ? " err" : "");
+}
+// 该实例在机动数据里有没有预计算包线/轨迹（加载中/失败按本地数据判断）。
+function manHasMissile(key, tag) {
+  var V = poolVS(), d = manData();
+  if (tag) {
+    if (!V || typeof V.maneuverOf !== "function") { return false; }
+    var w = V.maneuverOf(tag);
+    if (!w || !w.data) { return false; }
+    d = w.data;
+  }
+  return !!d && (d.missiles || []).some(function (r) { return r && String(r.key) === String(key); });
 }
 
 function setPage(name) {

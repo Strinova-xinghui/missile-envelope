@@ -416,7 +416,8 @@
       // ⚠ 2026-12-10：标题必须挂在**各自的圆点**上。旧写法把 <title> 追加到 <svg> 根下，
       // 浏览器只把第一个当整张 SVG 的名字 —— 悬停任何位置（包括框外空白）都弹同一个标签，
       // 也就是用户截图里"鼠标放下去显示的不是这个点"的那个 bug。
-      var g = el(svg, 'g', { 'class': 'pt', 'data-key': String(it.key) });
+      var g = el(svg, 'g', { 'class': 'pt', 'data-key': String(it.key),
+                            'data-inst': String(it.inst || it.key) });
       var c = el(g, 'circle', { cx: p.x, cy: p.y, r: st.point_r, fill: it.color,
                                 stroke: '#ffffff', 'stroke-width': 0.9 });
       el(c, 'title', {}, it.title || it.label);
@@ -518,9 +519,10 @@
     clear(svg);
     frame(svg, rect, axis, st);
     var items = (points || []).map(function (p) {
-      return { key: p.key, label: p.label || p.key, x: +p.dv, y: +p.bc,
-               color: (st.base && p.key === st.base) ? st.base_color : st.point_color,
-               title: (p.full_name || p.key) + '　ΔV=' + (+p.dv).toFixed(1)
+      var inst = p.inst || p.key;
+      return { key: p.key, inst: inst, label: p.label || p.key, x: +p.dv, y: +p.bc,
+               color: p.color || ((st.base && inst === st.base) ? st.base_color : st.point_color),
+               title: (p.title ? p.title : ((p.full_name || p.key) + (p.label && p.label !== p.key ? '（' + p.label + '）' : ''))) + '　ΔV=' + (+p.dv).toFixed(1)
                       + '，β=' + (+p.bc).toFixed(1) };
     });
     dots(svg, items, axis, rect, st);
@@ -684,9 +686,10 @@
                         'font-size': 9, 'class': 'nstar-lbl', 'data-n': L.n }, L.label);
     });
     var items = (rows || []).map(function (r) {
-      return { key: r.key, label: r.label || r.key, x: +r.bc, y: +r.ginv,
-               color: (st.base && r.key === st.base) ? st.base_color : st.point_color,
-               title: (r.full_name || r.key) + '　β=' + (+r.bc).toFixed(1)
+      var inst = r.inst || r.key;
+      return { key: r.key, inst: inst, label: r.label || r.key, x: +r.bc, y: +r.ginv,
+               color: r.color || ((st.base && inst === st.base) ? st.base_color : st.point_color),
+               title: (r.title ? r.title : ((r.full_name || r.key) + (r.label && r.label !== r.key ? '（' + r.label + '）' : ''))) + '　β=' + (+r.bc).toFixed(1)
                       + '，ginv=' + (+r.ginv).toFixed(5) };
     });
     dots(svg, items, axis, rect, st);
@@ -717,6 +720,52 @@
     var entries = F.drawableEntries(catalog);
     var sel = entries.filter(function (m) { return m.in_pool11; });
     if (!sel.length) { sel = entries.slice(); }               // 目录里没有池内 11 弹时：全画
+    // 实例化选择（P2）：selected=null ⇒ 维持旧口径（目录里的池内 11 弹）；一旦壳调 setSelection，
+    // 就按实例数组渲染：同 key 不同 tag 各画各的点，颜色按实例从 VERSIONSTORE.palette 取。
+    var selected = null;
+    function normInst(x) {
+      var S = global.VERSIONSTORE;
+      if (S && typeof S.normalize === 'function') { return S.normalize(x); }
+      if (x && typeof x === 'object') { return { key: String(x.key), tag: (x.tag ? String(x.tag) : null) }; }
+      return { key: String(x), tag: null };
+    }
+    function instIdOf(it) { return it.tag ? (it.key + '@' + it.tag) : it.key; }
+    function labelOf(m) { return String((m && (m.label || m.key)) || ''); }
+    function buildSel() {
+      var S = global.VERSIONSTORE;
+      var insts = (selected || []).map(normInst).filter(function (it) { return it && it.key; });
+      var pal = (S && typeof S.palette === 'function') ? S.palette(st, insts, st.base) : {};
+      var out = [];
+      insts.forEach(function (it) {
+        var r = null;
+        if (it.tag && S && typeof S.catalogOf === 'function') {
+          try { r = S.catalogOf(it.tag); } catch (e) { r = null; }
+        } else if (typeof opts.resolve === 'function') {
+          try { r = opts.resolve(it); } catch (e) { r = null; }
+        }
+        var cat = it.tag ? ((r && r.data) || null) : catalog;
+        if (!cat) { return; }                                  // 历史版本加载中：先不画这个点
+        var fb = !!(it.tag && r && r.fallback);
+        var id = instIdOf(it);
+        var m = null;
+        F.drawableEntries(cat).forEach(function (e) { if (String(e.key) === it.key) { m = e; } });
+        if (!m) { return; }
+        var o = {};
+        Object.keys(m).forEach(function (k) { o[k] = m[k]; });
+        o.inst = id; o.tag = it.tag; o.key = String(m.key);
+        var baseName = labelOf(m);
+        if (fb) {
+          o.label = baseName + '（本地回退）';
+          o.title = baseName + ' · 版本 ' + it.tag + ' 加载失败，已回退本地数据（' + ((r && r.error) || '加载失败') + '）';
+        } else {
+          o.label = (S && typeof S.displayName === 'function') ? S.displayName(baseName, it.tag) : baseName;
+          if (it.tag) { o.title = baseName + ' · 归档版本 ' + it.tag; }
+        }
+        if (pal[id]) { o.color = pal[id]; }
+        out.push(o);
+      });
+      return out;
+    }
 
     var svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', '0 0 ' + F.VIEW.w + ' ' + F.VIEW.h);
@@ -739,9 +788,10 @@
     }
     var lastAxis = null;
     function draw() {
+      var rows = (selected === null) ? sel : buildSel();
       lastAxis = (kind === 'bg')
-        ? F.renderBg(svg, sel, st, catalog.reference, undefined, overlay)
-        : F.renderPlane(svg, sel, st, undefined, overlay);
+        ? F.renderBg(svg, rows, st, catalog.reference, undefined, overlay)
+        : F.renderPlane(svg, rows, st, undefined, overlay);
     }
     try {
       draw();
@@ -753,9 +803,8 @@
     paintNotes();
     return {
       setSelection: function (keys) {
-        var want = {};
-        (keys || []).forEach(function (k) { want[String(k)] = 1; });
-        sel = entries.filter(function (m) { return want[m.key]; });
+        // 实例数组（{key, tag} 或旧字符串 key，两种都认）；按选择顺序与实例身份渲染。
+        selected = (keys || []).slice();
         try { draw(); } catch (err) { /* 同上：只提示，不抛给壳 */ }
       },
       redraw: function () { try { draw(); } catch (err) { /* 同上 */ } paintNotes(); },

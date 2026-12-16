@@ -592,19 +592,55 @@
     var spds = (payload.track_speed_ms || []).map(function (v) { return M.fmt(v, 0); }).join(' / ');
 
     var hasKeys = (keys !== undefined && keys !== null);
-    var want = {};
-    if (hasKeys) { (keys || []).forEach(function (k) { want[String(k)] = 1; }); }
+    var V = global.VERSIONSTORE;
+    // 实例化（P2）：keys 可以是字符串 key，也可以是 {key, tag}；tag=null 用 payload（本地数据）。
+    // 带 tag 的实例从 VERSIONSTORE 已加载的该版本数据里取轨迹；还没加载/失败/该版本没有 ⇒ 记进 missing。
+    var rawKeys = hasKeys ? (keys || []).map(function (k) {
+      if (k && typeof k === 'object') { return { key: String(k.key), tag: (k.tag ? String(k.tag) : null) }; }
+      return { key: String(k), tag: null };
+    }) : ((payload.tracks || []).map(function (t) { return { key: String(t.key), tag: null }; }));
+    var insts = rawKeys.map(function (it) { return { key: it.key, tag: it.tag }; });
+    var pal = {};
+    if (V && typeof V.palette === 'function') {
+      pal = V.palette({ point_color: st.series_base, base_color: st.base_color }, insts, baseKey);
+    }
+    function instIdOf(it) { return it.tag ? (it.key + '@' + it.tag) : it.key; }
+    /* 归档版本的数据包装：{data, fallback, error}；未加载/加载中 ⇒ null。
+       加载失败时 VERSIONSTORE.maneuverOf 回退到本地数据并标 fallback=true。 */
+    function tagDataOf(tag) {
+      var got = null;
+      if (V && typeof V.maneuverOf === 'function') {
+        var w = V.maneuverOf(String(tag));
+        if (w) { got = { data: w.data, fallback: !!w.fallback, error: w.error || '' }; }
+      }
+      if (!got && typeof M.resolveData === 'function') {
+        try { var r = M.resolveData(String(tag)); if (r) { got = { data: r.maneuver || r.data || r, fallback: !!r.fallback, error: r.error || '' }; } } catch (e) { got = null; }
+      }
+      if (!got && payload && payload.byTag && payload.byTag[tag]) {
+        got = { data: payload.byTag[tag], fallback: false, error: '' };
+      }
+      if (!got || !got.data) { return null; }
+      return got;
+    }
 
     var picked = [], missing = [], seen = {}, anyClamped = false, anyInterp = false;
-    var order = hasKeys ? Object.keys(want)
-                        : ((payload.tracks || []).map(function (t) { return String(t.key); }));
-    order.forEach(function (k) {
+    var order = rawKeys.map(function (it) { return instIdOf(it); });
+    rawKeys.forEach(function (it) {
+      var k = instIdOf(it);
       if (seen[k]) { return; }
       seen[k] = 1;
-      var t = M.trackFor(payload, k, wantAlt, wantSpd);
+      var got = it.tag ? tagDataOf(it.tag) : { data: payload, fallback: false, error: '' };
+      if (!got || !got.data) { missing.push(k); return; }
+      var t = M.trackFor(got.data, it.key, wantAlt, wantSpd);
       if (t) {
         if (t.clamped) { anyClamped = true; }
         if (t.interpolated) { anyInterp = true; }
+        t = (function (src) { var o = {}; Object.keys(src).forEach(function (kk) { o[kk] = src[kk]; }); return o; })(t);
+        t.inst = k; t.tag = it.tag;
+        t.fallback = !!got.fallback; t.error = got.error || '';
+        var baseLabel = String(t.label || it.key);
+        if (got.fallback) { t.label = baseLabel + '（本地回退）'; }
+        else { t.label = (V && typeof V.displayName === 'function') ? V.displayName(baseLabel, it.tag) : baseLabel; }
         picked.push(t);
       } else {
         missing.push(k);
@@ -633,18 +669,25 @@
       drawAxes(layer, fit, rect, st);
 
       var baseKeyS = (baseKey === undefined || baseKey === null) ? '' : String(baseKey);
+      // 基准判定（P2）：基准可以是实例 id（"PL-12@2.58.0.35" 或 "PL-12 (2.58.0.35)"）；
+      // 旧调用只给裸 key ⇒ 该 key 的本地实例算基准。
+      function isBaseOf(t) {
+        if (!baseKeyS) { return false; }
+        var id = String(t.inst || t.key);
+        if (id === baseKeyS || String(t.label || '') === baseKeyS) { return true; }
+        return (!t.tag && String(t.key) === baseKeyS);
+      }
       picked.forEach(function (t, i) {
-        if (String(t.key) === baseKeyS) { return; }          // 基准弹压最上层，第二轮画
-        var si = stableIndex(data, t.key);
-        var color = M.seriesColor(st.series_base, si.index, si.count);
-        var g = el(layer, 'g', { 'class': 'm3d-track', 'data-key': String(t.key) });
+        if (isBaseOf(t)) { return; }          // 基准弹压最上层，第二轮画
+        var color = pal[t.inst] || M.seriesColor(st.series_base, i, picked.length);
+        var g = el(layer, 'g', { 'class': 'm3d-track', 'data-key': String(t.key), 'data-inst': String(t.inst || t.key) });
         // ⚠ 2026-11-25 用户口径：**只留左转一半**。右转那条与它严格对称，
         //   画出来只是把图拉宽一倍、反而看不清。对称性仍在数据层保留（tab_test 盯着）。
         el(g, 'path', pathAttrs(fit, t.left, color, 1.9, false));
       });
       picked.forEach(function (t, i) {
-        if (String(t.key) !== baseKeyS) { return; }
-        var g2 = el(layer, 'g', { 'class': 'm3d-track m3d-base', 'data-key': String(t.key) });
+        if (!isBaseOf(t)) { return; }
+        var g2 = el(layer, 'g', { 'class': 'm3d-track m3d-base', 'data-key': String(t.key), 'data-inst': String(t.inst || t.key) });
         el(g2, 'path', pathAttrs(fit, t.left, st.base_color, 3.1, false));
       });
       drawLaunch(layer, fit, st);
@@ -659,12 +702,11 @@
                                    'clip-path': 'url(#m3d-clip)' });
       var items = [], baseIdx = -1;
       picked.forEach(function (t, i) {
-        var isBase = (String(t.key) === baseKeyS);
+        var isBase = isBaseOf(t);
         if (isBase) { baseIdx = i; }
-        var si2 = stableIndex(data, t.key);
-        var color = isBase ? st.base_color : M.seriesColor(st.series_base, si2.index, si2.count);
+        var color = isBase ? st.base_color : (pal[t.inst] || M.seriesColor(st.series_base, i, picked.length));
         var e = lastPoint(t.left);
-        items.push({ key: String(t.key),
+        items.push({ key: String(t.inst || t.key),
                      label: String(t.label || t.key) + (isBase ? '（基准）' : ''),
                      sub: '峰值 ' + (isFinite(+t.peak_n_g) ? fmt(t.peak_n_g, 1) : '—') + ' G　半径 ' +
                           (isFinite(+t.radius_m) ? M.kmLabel(t.radius_m) : '—'),

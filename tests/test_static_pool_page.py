@@ -396,7 +396,11 @@ def test_frozen_mount_interfaces_are_used_as_documented():
     # 两个接口都要有"不存在就走回落"的出口，且选择必须同步给三张图
     assert js.count('typeof F.mount !== "function"') == 1
     assert js.count('typeof G.mount !== "function"') == 1
-    assert '["plane", "bg", "fig3"]' in js and "setSelection(keys)" in js
+    # P2（2026-12-16）：选择变成实例数组 [{key, tag}]。远射两图（plane / bg）收实例数组
+    # （同 key 不同 tag 是两个点）；图3 只画内嵌的当前目录，收本地/最新实例的裸 key。
+    assert "sk = ['plane', 'bg']" in js and "v.setSelection(insts)" in js
+    assert "v3.setSelection(localKeys" in js
+    assert "setSelection: function (keys)" in (ROOT / "src" / "missile_sim" / "webui_static" / "figs2d.js").read_text(encoding="utf-8")
 
 
 def test_progressive_enhancement_keeps_the_static_image():

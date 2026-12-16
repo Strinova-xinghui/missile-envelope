@@ -166,6 +166,8 @@ href="./figures/fig_bg_plane_static.svg">SVG</a></p>
 <p class="pagesub">横轴动压、纵轴最大可用过载；左栏选中哪几枚，这里就画哪几枚。
 统一按空重一条曲线；拐点以后由过载指令封顶。图1 的竖直截线 = 选定动压（点选 / 拖动 / 滑杆），
 图2 只画这一条动压的分解；第三张在框线内滚轮缩放、双击复位。</p></div>
+<!-- 数据版本（P2）：归档版本加载中/失败回退时在这里显示一行可读状态（本地数据时不显示）。 -->
+<div class="man-ver" id="manver" hidden></div>
 <section class="card figcard" id="man1">
 <header class="cardhead"><div class="cardtitle"><span class="fignum">01</span><div>
 <h2>机动过载包线</h2><p>最大可用过载随动压的变化；竖直截线可点选、拖动</p></div></div>
@@ -209,8 +211,12 @@ href="./figures/fig_bg_plane_static.svg">SVG</a></p>
      没有全局才回落到 fetch。 -->
 <script src="./catalog.js"></script>
 <script src="./maneuver.js"></script>
+<script src="./versions.js"></script>
 <script src="./notes.js"></script>
 <script src="./figs2d.js"></script>
+<!-- 数据版本加载器（P2）：全站唯一允许发起网络请求的文件，只在用户选了某个归档版本时
+     按需请求同源的 ./versions/<tag>/catalog.json 与 maneuver.json；首屏零请求。 -->
+<script src="./versionstore.js"></script>
 <script src="./fig3.js"></script>
 <!-- 弹道模式的三维轨迹视图（手写 WebGL2，零第三方）：必须在 app.js 之前，
      因为 app.js 一启动就要看 window.TRAJFAN 在不在（不在就只留静态图 + 一行说明）。 -->

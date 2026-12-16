@@ -4240,3 +4240,51 @@ svg 根下 title 数必须为 0，三个测试点各带 1 个 title 且文字含
   ⇒ Pages 约 250 版（~2 年）。
 - 待做（P2）：前端版本下拉 + 按需 fetch + 标签追加版本号 + 同名跨版本实例；
   主工作流 gh checkout 到 ~200 MB 后要换 sparse（本地已验不会删 versions）。
+
+## 74. 版本控制 P2：前端数据版本选择（2026-12-16）
+
+- 需求口径（用户）：StatShark 同款的每颗已选导弹可选「本地数据」或某个已归档历史版本；非最新版本标签追加 ` (tag)`，
+  最新与本地显示原名；允许同名弹不同版本并存做跨版本对比；远射两图、机动包线、机动沙盒全部按所选版本数据渲染。
+- 数据契约：构建期只内嵌**版本索引**（`versions.js` → `window.__VERSIONS__`，另有 `versions.json` 副本），是下拉与
+  「最新 = 第一条」的唯一来源；版本数据本身不内嵌。`build_static_app(..., versions_index=…)` /
+  `refresh_site.py --versions-index …` 传入索引；主工作流 `refresh-upstream.yml` 发布时传
+  `$GITHUB_WORKSPACE/gh/versions/index.json`（归档步骤刚写好的那份）。没有归档目录时生成空索引（本地/测试照常）。
+- 实例表示：`POOL.sel = [{key, tag}]`，`tag=null` 为本地数据；`poolInstId` 为 `key` 或 `key@tag`。
+  旧 `localStorage['missile-sim:pool']` 是裸 key 数组 ⇒ 读入自动变成本地实例；新存档**仍写字符串数组**：
+  本地 = 裸 key，历史 = `key@:tag`（tag 以数字开头时）或 `key@tag`。基准弹 `missile-sim:standard` 存实例 id
+  （裸 key 仍指向本地实例），基准下拉列出已选实例；切换基准会重画机动三图。
+- 新增 `src/missile_sim/webui_static/versionstore.js`（`window.VERSIONSTORE`）：全站唯一允许 `fetch(` 的文件（逐字)
+  `return fetch(url, …)` 一处），只请求同源 `./versions/<tag>/catalog.json` 与 `maneuver.json`，tag 先过
+  `TAG_RE` + `knownTag`；每版缓存共享一个 Promise、重复使用不再请求；失败保留 `error` 状态并回退内嵌本地数据；
+  `displayName(base, tag)` 实现「仅非最新追加」；`palette(style, insts, baseInst)` 按实例用黄金角旋转色相（基准用
+  `base_color`）——同名两实例不再撞色（原来按目录名次着色必然撞）。已登记进 `sitebuild.APP_ASSETS` 与
+  `webui.WEB_STATIC_ASSETS`；`index.html` 在 `figs2d.js` 之后、其它渲染器之前引 `./versions.js` 与 `./versionstore.js`。
+- 弹窗「导弹信息」：左栏已选卡片 ⓘ 由 span 改成 button（`verOpen(k)`）→ 遮罩模态（标题「导弹信息」、弹名、
+  「数据版本」区块 + 说明、下拉「本地数据（当前站内版本）」+ 归档 tags、当前值/保存后名称提示、底部「取消」「保存」）。
+  已加载的版本里没有这枚弹的选项置灰并注明「该版本没有这枚弹」、保存禁用；未知/不在索引的 tag 置灰注明。
+  取消/Esc/点遮罩不改任何状态；保存原位替换该实例，目标版本已在列表则合并去重；若是基准则基准跟到新实例。
+  样式在 `app.css` 末尾（只用既有 CSS 变量，无新色值）。
+- 渲染：`figs2d.js` 的 `mount().setSelection` 改收实例数组；每实例按 `VERSIONSTORE.catalogOf(tag)` 取数据，
+  没加载不画、失败标「（本地回退）」；`maneuver2d.js`（`M.missilesOf` / `envelopeModel` / `renderQAxis`）与
+  `maneuver3d.js` 的 `render` 按实例取对应版本的行/轨迹（`VERSIONSTORE.maneuverOf(tag)` 或 `M.resolveData`）；
+  图3（WebGL）仍只画内嵌当前目录，`poolSync` 只把本地/最新实例的裸 key 交给他。后端请求路径（等时线/面/轨迹）
+  把实例折成去重裸 key。
+- 加载中/失败可见：左栏卡片下小字（加载中…/已加载/加载失败，已回退本地数据（原因）/该版本没有这枚弹的目录条目）；
+  机动页 `#manver` 提示条；图例/悬停写「归档版本 tag」或「版本 tag 加载失败，已回退本地数据」；顶部 `#msg` 报错。
+  再次保存同一失败版本 = 重试（清失败缓存重发）。
+- 判据：`sitebuild.network_problems()/check_release_network()` + `check_release_lite` 末尾挂网络闸；
+  `tests/test_backend_injection.py::test_lite_release_issues_zero_network_requests` 改为「只有版本加载器可 fetch 同源
+  `./versions/<tag>/…`，外链必须红」，新增反证覆盖外链前缀、外链 fetch、协议相对 URL、第二个 fetch、XHR、去掉 tag 校验；
+  `test_version_select.py` 新增 11 项（node 探针：加载器按需/缓存/失败回退/配色/命名；figs2d 与机动两渲染器同名两实例
+  不同色且各自版本数值不同；构建期内嵌索引与非法 tag 拒绝；壳源码契约）。原 figs2d/maneuver 渲染器纯客户端、零颜色字面量
+  判据未放宽；`test_static_pool_page` 的冻结接口断言改为：远射两图收实例数组、图3 收本地/最新实例的 key。
+- 实机验证（playwright-cli，本地静态站 `build` 于临时目录 + 线上归档镜像；用 `meta.json` 核过 2.58.0.35 / 2.62.0.35 /
+  2.55.1.121 / 2.63.0.5 的 size+sha256 与线上一致）：首屏未选版本 0 请求；保存 2.58.0.35 后只请求该 tag 的 2 个文件；
+  同名 `PL-12`（本地）与 `PL-12 (2.58.0.35)` 在图1/图2 是两个点、颜色不同（绿/红），远射两图 tooltip 写归档版本；
+  切到机动页三条曲线 4 个实例颜色各异、`PL-12 (2.58.0.35)` 的 n_max 取自归档；机动沙盒 4 条轨迹、基准精确到实例；
+  2.63.0.5（最新）实例显示原名不带后缀；cn_pl10 在 2.55.1.121 里没有 ⇒ 下拉置灰注明且保存被拒；
+  不存在的 2.62.0.34 数据（本地镜像未放）⇒ HTTP 404 回退：左栏卡片、机动页提示条、图例/悬停与顶部错误行均有提示；
+  关页重开：`PL-12@2.58.0.35` / `MICA@2.58.0.35` / `AAM-4@2.58.0.35` / `PL-12` 四个实例与基准恢复；
+  旧式裸 key 存档读入变成本地实例。
+- 文档：`docs/SELFHOSTED-REFRESH.md` §9「前端（P2，待做）」改为实做说明并列出线上 9 版；`docs/MANEUVER-ENVELOPE.md` §7
+  补按实例配色/版本渲染；`docs/WEBUI.md` §1 资源表登记 `versionstore.js` 与生成的 `versions.js`；计数由 `make_dist.py --sync-docs` 重算。

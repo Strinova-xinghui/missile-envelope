@@ -501,6 +501,9 @@ def build(out_dir, *, source_url: str | None = None, plan=PLAN, root=DEFAULT_ROO
 #: 构建只复制**这个白名单里**的文件 ⇒ 新加资产漏登记 = 本地测试全绿、线上 404。
 APP_ASSETS = ("index.html", "app.css", "app.js", "figs2d.css", "figs2d.js", "fig3.css", "fig3.js",
               "traj3d.js", "maneuver2d.js", "maneuver3d.js",
+              # 数据版本加载器（P2，2026-12-16）：全站唯一允许出现 fetch( 的文件，只请求
+              # 同源的相对路径 ./versions/<tag>/{catalog,maneuver}.json（判据见 test_version_select）。
+              "versionstore.js",
               # 等时线/等时面的客户端插值层（B 方案，2026-11-26）：静态站没有求解器，
               # 只能对构建期预生成的网格插值。与 figs2d.js 同属"页面自己的纯资源"。
               # ⚠ 2026-12-06 用户口径：**datamine 现拉退役** —— 它与"云端 action 每小时重算并发布"
@@ -712,6 +715,112 @@ def _apply_profile(html_text: str, profile: str):
 #:   真正要拦的是「**接线**」：`backend.js` 这个文件本身，以及页面/数据里对它的引用。
 RELEASE_BANNED_TOKENS = ("backend.js", "__BACKEND__", "strinova")
 RELEASE_SCAN_EXEMPT = ("app.js",)
+
+#: 数据版本加载器（P2，2026-12-16）：纯静态站里**唯一**允许出现网络调用的文件。
+VERSION_LOADER = "versionstore.js"
+#: 所有被禁的网络 API（按去掉注释后的代码行判）。fetch( 只在加载器里放行一处。
+NETWORK_APIS = ("fetch(", "XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon", "importScripts")
+#: 加载器唯一允许的 URL 形态（必须逐字长这样，变量名/常量都在判据里钉死）。
+LOADER_FETCH_CALL = 'return fetch(url, { headers: { "Accept": "application/json" } }).then(function (r) {'
+LOADER_PREFIX_LINE = 'var PREFIX = "./versions/";'
+LOADER_FILES_LINE = 'var FILES = { catalog: "catalog.json", maneuver: "maneuver.json" };'
+LOADER_URL_LINES = ('var catUrl = PREFIX + t + "/" + FILES.catalog;',
+                    'var manUrl = PREFIX + t + "/" + FILES.maneuver;')
+
+
+def _js_code_lines(text: str):
+    """去掉整行 // 注释与 /* … */ 块注释后的代码行（注释里提到 fetch( 不算调用）。"""
+    out, in_block = [], False
+    for ln in text.splitlines():
+        s = ln.strip()
+        if in_block:
+            if "*/" in s:
+                in_block = False
+                s = s.split("*/", 1)[1].strip()
+            else:
+                continue
+        while s.startswith("/*"):
+            if "*/" in s:
+                s = s.split("*/", 1)[1].strip()
+            else:
+                in_block = True
+                s = ""
+                break
+        if not s or s.startswith("//"):
+            continue
+        out.append(s)
+    return out
+
+
+def network_problems(name: str, text: str) -> list:
+    """单个发布资源文本的网络调用判据（纯函数，反证直接喂改坏的文本）。
+
+    P2 口径（取代 2026-12-06 的“产物里一个 fetch( 都不许有”）：
+      · 只有版本加载器 `versionstore.js` 允许出现网络调用，且只允许一处 `fetch(`；
+      · 那一处必须逐字是 `return fetch(url, …)`，`url` 只能由
+        `PREFIX + t + "/" + FILES.<catalog|maneuver>` 拼出，`PREFIX` 只能是 `./versions/`；
+      · 加载器里不许出现任何外链（http(s):// 或 // 主机），不许 XHR/WebSocket/…
+      · 其它文件（app.js / index.html / 各渲染器…）里出现任何网络 API 都是违规。
+    """
+    bad = []
+    code_lines = _js_code_lines(text)
+    code = "\n".join(code_lines)
+    is_loader = (name == VERSION_LOADER)
+    if not is_loader:
+        for ln in code_lines:
+            for api in NETWORK_APIS:
+                if api in ln:
+                    bad.append(f"{name}: {api} → {ln[:80]}")
+        return bad
+    # ---- 加载器自己的严格形态 ----
+    for ln in code_lines:
+        for api in NETWORK_APIS:
+            if api not in ln:
+                continue
+            if api != "fetch(":
+                bad.append(f"{VERSION_LOADER}: 不允许 {api} → {ln[:80]}")
+        if "fetch(" in ln and ln != LOADER_FETCH_CALL:
+            bad.append(f"{VERSION_LOADER}: fetch( 只许出现在唯一那一行固定调用里 → {ln[:100]}")
+    n = code.count("fetch(")
+    if n != 1:
+        bad.append(f"{VERSION_LOADER}: fetch( 应恰好 1 处（版本数据按需加载），现在 {n} 处")
+    if LOADER_FETCH_CALL not in code_lines:
+        bad.append(f"{VERSION_LOADER}: 唯一的 fetch( 调用行不在（应逐字为 {LOADER_FETCH_CALL!r}）")
+    if LOADER_PREFIX_LINE not in code_lines:
+        bad.append(f"{VERSION_LOADER}: 版本根 PREFIX 必须逐字是 {LOADER_PREFIX_LINE!r}（同源相对路径 ./versions/）")
+    if LOADER_FILES_LINE not in code_lines:
+        bad.append(f"{VERSION_LOADER}: FILES 只许是 {LOADER_FILES_LINE!r}")
+    for need in LOADER_URL_LINES:
+        if need not in code_lines:
+            bad.append(f"{VERSION_LOADER}: URL 必须只由已校验 tag 拼出：缺 {need!r}")
+    # 外链 / 协议相对 URL：加载器正文（含注释）里一个都不许有
+    if "http://" in text or "https://" in text or re.search(r"(?<![A-Za-z0-9:])//[A-Za-z0-9]", text.replace("// ", "")):
+        bad.append(f"{VERSION_LOADER}: 出现外链或协议相对 URL（只许同源相对路径 ./versions/）")
+    # tag 必须先过校验 + 索引白名单，才可能拼进 URL
+    if "TAG_RE.test(t)" not in code or "!V.knownTag(t)" not in code:
+        bad.append(f"{VERSION_LOADER}: 拼 URL 之前没有做 tag 白名单校验（TAG_RE.test + knownTag）")
+    if "kindOf(" not in code and "maneuverOf" not in code:
+        bad.append(f"{VERSION_LOADER}: 缺按版本取数入口")
+    return bad
+
+
+def check_release_network(out_dir) -> list:
+    """纯静态站发布目录的**网络调用**判据：只有 versionstore.js 能 fetch，且只能同源 ./versions/<tag>/…。"""
+    out = Path(out_dir)
+    problems = []
+    for p in sorted(out.rglob("*")):
+        if not p.is_file() or p.suffix.lower() not in (".html", ".js"):
+            continue
+        rel = p.relative_to(out).as_posix()
+        try:
+            text = p.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            problems.append(f"{rel}: 读不出来，网络调用判据无法核验")
+            continue
+        problems.extend(network_problems(p.name, text))
+    if not (out / VERSION_LOADER).is_file():
+        problems.append(f"{VERSION_LOADER}: 版本加载器不在发布产物里（选了归档版本必然加载失败）")
+    return problems
 RELEASE_SCAN_SUFFIXES = (".html", ".js", ".css", ".json")
 
 
@@ -740,13 +849,60 @@ def check_release_lite(out_dir) -> list:
         for token in RELEASE_BANNED_TOKENS:
             if token in text:
                 problems.append(f"{rel}: 出现 `{token}`（纯静态站零后端）")
+    # 网络调用只许出现在版本加载器里（同源相对路径 ./versions/<tag>/…；外链=红）
+    problems.extend(check_release_network(out))
     return problems
+
+
+VERSIONS_INDEX_REL = ("versions", "index.json")
+
+
+def _versions_payload(root, versions_index=None) -> dict:
+    """版本索引（给前端版本下拉的**唯一来源**）。
+
+    - `versions_index` 显式给了：dict 直接用；路径就按 JSON 读（给了路径却读不到 = 构建期
+      明确报错，不能静默产出一个没有历史版本的下拉）。
+    - 没给：看 `root/versions/index.json`，不在就是空索引（普通本地构建 / 测试没有归档目录）。
+    只带下拉与「最新 = 第一条」要用的摘要字段；不发任何版本数据本身。
+    """
+    import json as _json
+    if versions_index is not None:
+        if isinstance(versions_index, dict):
+            raw = versions_index
+        else:
+            p = Path(versions_index)
+            if not p.is_file():
+                raise GateError(f"版本索引文件不在：{p}")
+            try:
+                raw = _json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise GateError(f"版本索引读不了：{p}（{exc}）") from exc
+    else:
+        p = Path(root).joinpath(*VERSIONS_INDEX_REL)
+        raw = _json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {"schema": 1, "versions": []}
+    if not isinstance(raw, dict) or not isinstance(raw.get("versions"), list):
+        raise GateError("版本索引形状不对（要 {schema, versions:[{tag,…}]}）")
+    rows = []
+    for r in raw.get("versions") or []:
+        if not isinstance(r, dict):
+            continue
+        tag = str(r.get("tag") or "")
+        if not re.match(r"^[0-9][0-9A-Za-z._-]*$", tag) or ".." in tag:
+            raise GateError(f"版本索引里有非法 tag：{tag!r}")
+        rows.append({"tag": tag, "generated_utc": str(r.get("generated_utc") or ""),
+                     "catalog_count": int(r.get("catalog_count") or 0),
+                     "computable": int(r.get("computable") or 0),
+                     "maneuver_missiles": int(r.get("maneuver_missiles") or 0),
+                     "tracks": int(r.get("tracks") or 0),
+                     "bytes": int(r.get("bytes") or 0)})
+    return {"schema": int(raw.get("schema") or 1),
+            "generated_utc": str(raw.get("generated_utc") or ""), "versions": rows}
 
 
 def build_static_app(out_dir, *, root=DEFAULT_ROOT, source_url: str | None = None,
                      profile: str = DEFAULT_PROFILE, api_base: str | None = None,
                      backend_enabled: bool = True,
-                     assets=APP_ASSETS, plan=PLAN) -> dict:
+                     assets=APP_ASSETS, plan=PLAN, versions_index=None) -> dict:
     """组装**静态托管版**（GitHub Pages / Cloudflare）：页面 + 目录 + 图注 + 图件 + 许可 + γ 口径页。
 
     数据全部走**相对路径的静态 JSON**（`catalog.json` / `notes.json`）：页面零 `/api`、零后端，
@@ -846,6 +1002,11 @@ def build_static_app(out_dir, *, root=DEFAULT_ROOT, source_url: str | None = Non
         # 机动性能的三块图（用户 2026-11-25）：与 catalog 同形态，file:// 双击也能读。
         pairs += [("maneuver.json", maneuver_payload, None),
                   ("maneuver.js", maneuver_payload, "__MANEUVER__")]
+    # 数据版本（P2）：只内嵌**版本索引**（几百字节），版本数据本身按需同源加载。
+    # 没归档目录时也生成一份空索引，让 versionstore.js 永远有确定形状可读。
+    versions_payload = _versions_payload(root, versions_index)
+    pairs += [("versions.json", versions_payload, None),
+              ("versions.js", versions_payload, "__VERSIONS__")]
     for name, rec, g in pairs:
         body = json.dumps(rec, ensure_ascii=False, separators=(",", ":"))
         if g:

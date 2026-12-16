@@ -121,23 +121,20 @@ def _code_lines(text: str):
 
 
 def test_lite_release_issues_zero_network_requests(tmp_path):
-    """纯静态站**零网络请求**：数据全部构建期注入；现拉已退役（2026-12-06 用户口径）。
+    """纯静态站**首屏零网络请求** + 版本数据按需同源加载（P2，2026-12-16 改口径）。
 
-    ① 产物里没有 fetch( / XMLHttpRequest / ...（扫非注释代码行）；
-    ② 现拉的两份资产 derive.js / aam_candidates.js **不再随站发布**；
-    ③ 数据仍在（catalog.js / maneuver.js 构建期注入，页面不靠网络）。
+    取代 2026-12-06 的“产物里一个 fetch( 都不许有”（版本选择必然要按需取数）：
+      ① 只有版本加载器 versionstore.js 允许出现网络调用，且 fetch( 只许一处：
+         逐字 `return fetch(url, …)`，url 只由 `./versions/` + 已校验 tag + catalog/maneuver.json 拼出；
+      ② 其它所有产物文件（app.js / index.html / 各渲染器）里任何网络 API 都是违规；
+      ③ 现拉的 derive.js / aam_candidates.js 仍不随站发布；数据仍在（catalog.js / maneuver.js）。
+      ④ 首屏零请求（行为）：没有选归档版本时，版本加载器一次 fetch 都不发 —— 见 test_version_select 的 node 探针。
     """
     _build(tmp_path, source_url=None)
     root = pathlib.Path(tmp_path) / "app"
-    offenders = []
-    for p in _scanned_files(root):
-        if p.suffix.lower() not in (".js", ".html"):
-            continue
-        for ln in _code_lines(p.read_text(encoding="utf-8")):
-            for api in NETWORK_APIS:
-                if api in ln:
-                    offenders.append(f"{p.name}: {api} → {ln[:80]}")
-    assert offenders == [], "纯静态站里还有网络请求：\n  " + "\n  ".join(offenders)
+    problems = sitebuild.check_release_network(root)
+    assert problems == [], "纯静态站的网络调用越界：\n  " + "\n  ".join(problems)
+    assert (root / "versionstore.js").is_file(), "版本加载器没进发布产物"
     assert not (root / "derive.js").exists(), "derive.js 退役后仍被发布"
     assert not (root / "aam_candidates.js").exists(), "候选清单退役后仍被发布"
     assert (root / "catalog.js").is_file() and (root / "maneuver.js").is_file(), \
@@ -152,6 +149,33 @@ def test_counter_proof_a_planted_fetch_turns_red(tmp_path):
     app.write_text(body + "\nfunction leak(){ return fetch(\"./x\"); }\n", encoding="utf-8")
     code = _code_lines(app.read_text(encoding="utf-8"))
     assert any("fetch(" in ln for ln in code), "反证没塞进去，这条判据等于空转"
+    probs = sitebuild.check_release_network(pathlib.Path(tmp_path) / "app")
+    assert probs and any("app.js" in p for p in probs), probs
+
+
+def test_version_loader_gate_is_teeth_on_external_urls(tmp_path):
+    """**反证（P2）**：版本加载器只许请求同源 `./versions/<tag>/…` —— 外链必须红，而且每一类都要红。
+
+    （没有反证的闸门等于没有闸门：外链、协议相对 URL、自己拼接的绝对地址、加第二个 fetch 都必须被抓。）
+    """
+    _build(tmp_path, source_url=None)
+    loader = pathlib.Path(tmp_path) / "app" / "versionstore.js"
+    good = loader.read_text(encoding="utf-8")
+    assert sitebuild.check_release_network(pathlib.Path(tmp_path) / "app") == []
+    mutants = {
+        "外链前缀": good.replace('var PREFIX = "./versions/";', 'var PREFIX = "https://evil.example/versions/";', 1),
+        "外链 fetch": good.replace('return fetch(url, { headers: { "Accept": "application/json" } })',
+                                 'return fetch("https://evil.example/" + url, {} )', 1),
+        "协议相对 URL": good.replace('var PREFIX = "./versions/";', 'var PREFIX = "//evil.example/versions/";', 1),
+        "第二个 fetch": good.replace("  V.load = load;", "  V.load = load;\n  V.leak = function () { return fetch('./x'); };", 1),
+        "XHR": good.replace("  V.load = load;", "  V.load = load;\n  V.xhr = function () { return new XMLHttpRequest(); };", 1),
+        "去掉 tag 校验": good.replace("!V.knownTag(t)", "false", 1),
+        "绝对路径": good.replace('var PREFIX = "./versions/";', 'var PREFIX = "/versions/";', 1),
+    }
+    for why, body in mutants.items():
+        assert body != good, f"反证没改到源码：{why}"
+        probs = sitebuild.check_release_network(pathlib.Path(tmp_path) / "app") if False else sitebuild.network_problems("versionstore.js", body)
+        assert probs, f"改坏「{why}」却没被抓到 —— 闸门没有牙"
 
 
 def test_lite_page_has_no_dynamic_promise_copy(tmp_path):

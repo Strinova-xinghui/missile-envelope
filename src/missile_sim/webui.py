@@ -2799,6 +2799,8 @@ WEB_STATIC_ASSETS = {
     # 机动性能的两个渲染器（用户 2026-11-25）：与 figs2d.js 同属“页面自己的纯资源”。
     "maneuver2d.js": "application/javascript; charset=utf-8",
     "maneuver3d.js": "application/javascript; charset=utf-8",
+    # 数据版本加载器（P2，2026-12-16）：与 sitebuild.APP_ASSETS 同一条白名单口径。
+    "versionstore.js": "application/javascript; charset=utf-8",
 }
 # 首页模板里的服务端占位符（大写 + 双下划线）。渲染完还剩就是页面静默残缺，必须当场炸。
 TOKEN_RE = re.compile(r"__[A-Z][A-Z_]*__")

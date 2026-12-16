@@ -160,14 +160,20 @@ def os_replace(a: Path, b: Path) -> None:
 
 def publish(datamine: Path, ref: str, *, deploy_to: Path, out: Path = ROOT / "build" / "site-app",
             source_url: str | None = None, force: bool = False, skip_refresh: bool = False,
-            no_maneuver: bool = False, dry_run: bool = False, quiet: bool = False) -> dict:
-    """算 -> 建 -> 发布。任何一步失败都抛错（不发布）。"""
+            no_maneuver: bool = False, dry_run: bool = False, quiet: bool = False,
+            versions_index: Path | str | dict | None = None) -> dict:
+    """算 -> 建 -> 发布。任何一步失败都抛错（不发布）。
+
+    P2（2026-12-16）：`versions_index` 给前端数据版本下拉用的索引（一般指向已发布站点的
+    `versions/index.json`，如 `deploy_to/versions/index.json`）。不给时 build_static_app 会看
+    `root/versions/index.json`（仓库里没有就内嵌一份空索引，页面照常工作、无历史版本可选）。
+    """
     out = Path(out)
     result = {"out": str(out), "deploy_to": str(deploy_to), "dry_run": dry_run}
     if not skip_refresh:
         result["refresh"] = rfu.refresh(datamine, ref, force=force,
                                         do_maneuver=not no_maneuver, quiet=quiet)
-    build = sitebuild.build_static_app(out, source_url=source_url)
+    build = sitebuild.build_static_app(out, source_url=source_url, versions_index=versions_index)
     result["build"] = {"profile": build.get("profile"), "files": len(build.get("written") or [])}
     if not quiet:
         print("  站点：%s（%s 档，%d 个文件）"
@@ -194,6 +200,8 @@ def main(argv=None) -> int:
     ap.add_argument("--skip-refresh", action="store_true", help="跳过重算，只重建+发布")
     ap.add_argument("--no-maneuver", action="store_true", help="跳动机动性能（省 380 s）")
     ap.add_argument("--dry-run", action="store_true", help="只算+建，不写目标目录")
+    ap.add_argument("--versions-index", default=None,
+                    help="版本索引 JSON 路径（默认看 <root>/versions/index.json；一般指向 --deploy-to/versions/index.json）")
     ap.add_argument("--check", action="store_true", help="只核对产物与快照一致")
     args = ap.parse_args(argv)
 
@@ -205,7 +213,8 @@ def main(argv=None) -> int:
                      deploy_to=Path(args.deploy_to or (ROOT / "build" / "site-app")),
                      out=Path(args.out), source_url=args.source_url, force=args.force,
                      skip_refresh=args.skip_refresh, no_maneuver=args.no_maneuver,
-                     dry_run=args.dry_run or not args.deploy_to)
+                     dry_run=args.dry_run or not args.deploy_to,
+                     versions_index=args.versions_index)
     d = report.get("deploy") or {}
     print("发布：%d 个文件（拷贝 %d、未变 %d、删除 %d）%s"
           % (d.get("files", 0), len(d.get("copied") or []), len(d.get("unchanged") or []),

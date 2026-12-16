@@ -262,9 +262,41 @@ git 压缩后 ~1 MB/版本：Pages 1 GB ≈ **250 个版本**（上游约 2 版/
 **只提交 `versions/`**，不碰站点页面。已回填 2.62.0.33 / 2.62.0.25 / 2.61.0.65，
 其后回填 2.58.0.35 / 2.56.0.46 / 2.55.1.121。
 
-**前端（P2，待做）**：版本下拉 → 同源 `fetch("versions/<tag>/maneuver.json")` 按需加载；
-选非最新版本时标签追加 `(tag)`；同 key 不同版本作为两个实例并存；`localStorage` 记
-`mever[<key>@<ver>]`。
+**前端（P2，已完成 2026-12-16）**：实现落在 `versionstore.js`（加载器 + 按实例配色）与 `app.js`（弹窗/实例化）。
+- 构建期内嵌**版本索引**：`build_static_app()` 生成 `versions.js`（`window.__VERSIONS__ = …`）与 `versions.json`，
+  内容只有 `versions/index.json` 的摘要（9 版约 1.6 KB，是前端下拉与「最新 = 第一条」的唯一来源）；版本数据本身
+  （`catalog.json` / `maneuver.json`）**不内嵌**。主工作流用
+  `refresh_site.py --skip-refresh --deploy-to gh --versions-index gh/versions/index.json` 把刚归档的索引烙进页面；
+  没有归档目录的本地构建/测试内嵌一份空索引（页面照常、无历史版本可选）。
+- **入口**：左栏「已选导弹」每张卡片右侧的 ⓘ 变成按钮 → 「导弹信息」模态（标题、弹名、「数据版本」区块 + 说明、
+  下拉、当前版本提示、底部「取消」「保存」）。下拉 = 「本地数据（当前站内版本）」+ 归档 tags（倒序）；
+  最新 tag 注明「最新，站内当前」；某个已加载的 tag 里没有这枚弹的选项**置灰并注明（该版本没有这枚弹）**，
+  保存时按钮禁用并拒绝（改选别的版本才可保存）。
+- **命名**：本地数据与最新 tag（= `versions/index.json` 第一条，当前 2.63.0.5）显示原名；只有**非最新**归档版本
+  追加 ` (tag)`，如 `PL-12 (2.58.0.35)`；同一 key 的本地实例与最新实例可同时存在、都显示原名，靠颜色与悬停
+  title（「归档版本 tag」）区分。
+- **实例化**：`POOL.sel` 从 key 字符串数组改为 `{key, tag}` 对象数组（`tag=null` = 本地数据）。
+  `localStorage["missile-sim:pool"]` **仍写字符串数组**：本地实例 = 裸 key，历史实例 = `key@:tag`（tag 以数字开头）
+  或 `key@tag`；旧存档（裸 key 数组）读入自动变成本地实例。
+  基准弹 `localStorage["missile-sim:standard"]` 存**实例 id**（本地 = 裸 key；历史 = `key@tag`）；旧值裸 key
+  仍解析到本地实例。基准下拉列出已选实例，机动三图的绿标与远射两图都按实例判定。同名不同 tag 是不同实例
+  （跨版本对比）；同 key 同 tag 不重复（弹窗保存到已存在的目标版本时原位合并）。
+- **取数**：`versionstore.js` 是全站唯一允许出现 `fetch(` 的文件（且只有一处）：只请求同源的相对路径
+  `./versions/<tag>/catalog.json` 与 `./versions/<tag>/maneuver.json`，tag 先过白名单正则与索引校验；
+  每个版本的内存缓存共享一个 Promise（并发/重复选同一版本只发一轮）。只有用户真的保存了某个归档版本才加载它；
+  首屏与纯本地选择零请求（行为判据见 `tests/test_version_select.py` 的 node 探针）。
+- **渲染**：远射两图（`figs2d.js`）与机动包线（`maneuver2d.js`）、机动沙盒（`maneuver3d.js`）收实例数组，
+  按实例取各自版本的数据；图3（WebGL 三维）只画内嵌当前目录，收「本地/最新」实例的裸 key。配色改由
+  `VERSIONSTORE.palette()` 按实例用黄金角旋转色相（基准实例用 base_color）；同 key 两个版本不再撞色。
+- **加载中/失败**：左栏卡片下一行小字显示「数据版本 tag：加载中… / 已加载 / 加载失败，已回退本地数据（原因）」；
+  机动页顶部 `#manver` 显示加载中/失败行；加载失败的实例**回退到本地数据**并在图上标注「（本地回退）」、
+  tooltip 写明 HTTP 原因，顶部 `#msg` 给一行可读错误；再次打开弹窗保存同一版本 = 重试（清掉失败缓存重新加载）。
+- **判据**：`sitebuild.network_problems()/check_release_network()` 取代「产物零 fetch(」：只有 `versionstore.js` 能
+  fetch 且必须逐字同源前缀 `./versions/`；外链/协议相对 URL/第二个 fetch/XHR/去掉 tag 校验都必须红
+  （`test_backend_injection.py` 与 `test_version_select.py` 各有反证）。渲染器仍零网络、零颜色字面量（原判据保留）。
+  新增资产已登记：`sitebuild.APP_ASSETS` 与 `webui.WEB_STATIC_ASSETS` 均含 `versionstore.js`。
+  线上 9 版（2.63.0.5 / 2.62.0.35 / 2.62.0.34 / 2.62.0.33 / 2.62.0.25 / 2.61.0.65 / 2.58.0.35 / 2.56.0.46 / 2.55.1.121）
+  都在 `versions/index.json`。
 
 > ⚠ 当前主工作流的 gh-pages checkout 仍是整树 clone；版本目录长大到 ~200 MB 后要改成
 > `filter: blob:none` + sparse（排除 `versions/`），已用本地仓库验证：稀疏 checkout 下
