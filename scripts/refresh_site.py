@@ -173,7 +173,14 @@ def publish(datamine: Path, ref: str, *, deploy_to: Path, out: Path = ROOT / "bu
     if not skip_refresh:
         result["refresh"] = rfu.refresh(datamine, ref, force=force,
                                         do_maneuver=not no_maneuver, quiet=quiet)
-    build = sitebuild.build_static_app(out, source_url=source_url, versions_index=versions_index)
+    # 版本索引（P2）：没显式给时，优先用发布目标已有的 versions/index.json（刚归档/已上线的版本清单）；
+    # 目标还没有归档就交给 build_static_app 的默认（root/versions/index.json，或空索引）。
+    idx = versions_index
+    if idx is None:
+        cand = Path(deploy_to) / "versions" / "index.json"
+        if cand.is_file():
+            idx = cand
+    build = sitebuild.build_static_app(out, source_url=source_url, versions_index=idx)
     result["build"] = {"profile": build.get("profile"), "files": len(build.get("written") or [])}
     if not quiet:
         print("  站点：%s（%s 档，%d 个文件）"
