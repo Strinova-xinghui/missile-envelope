@@ -4288,3 +4288,8 @@ svg 根下 title 数必须为 0，三个测试点各带 1 个 title 且文字含
   旧式裸 key 存档读入变成本地实例。
 - 文档：`docs/SELFHOSTED-REFRESH.md` §9「前端（P2，待做）」改为实做说明并列出线上 9 版；`docs/MANEUVER-ENVELOPE.md` §7
   补按实例配色/版本渲染；`docs/WEBUI.md` §1 资源表登记 `versionstore.js` 与生成的 `versions.js`；计数由 `make_dist.py --sync-docs` 重算。
+- 发布实况（2026-12-16 17:38）：触发 refresh-upstream #49766006088（force=true，HEAD=1be06dee）成功，上游已到 2.63.0.9，
+  归档后线上 versions/index.json 共 **10 版**（新最新 2.63.0.9 排第一）；页面内嵌 `versions.js` 与之逐项一致（10 行）。
+  线上 `versionstore.js` sha 与源码一致，`app.js` 的 sha 与本轮源码用该索引重构建的产物逐字节一致；
+  `maneuver2d.js` / `maneuver3d.js` / `figs2d.js` 的线上 sha 与仓库源码一致；gh-pages 上的 workflow 已同步带 `--versions-index`。
+

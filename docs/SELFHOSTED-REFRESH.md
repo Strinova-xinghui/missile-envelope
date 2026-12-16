@@ -264,7 +264,7 @@ git 压缩后 ~1 MB/版本：Pages 1 GB ≈ **250 个版本**（上游约 2 版/
 
 **前端（P2，已完成 2026-12-16）**：实现落在 `versionstore.js`（加载器 + 按实例配色）与 `app.js`（弹窗/实例化）。
 - 构建期内嵌**版本索引**：`build_static_app()` 生成 `versions.js`（`window.__VERSIONS__ = …`）与 `versions.json`，
-  内容只有 `versions/index.json` 的摘要（9 版约 1.6 KB，是前端下拉与「最新 = 第一条」的唯一来源）；版本数据本身
+  内容只有 `versions/index.json` 的摘要（约 120 B/版；发布当时线上 10 版约 1.8 KB，是前端下拉与「最新 = 第一条」的唯一来源）；版本数据本身
   （`catalog.json` / `maneuver.json`）**不内嵌**。主工作流用
   `refresh_site.py --skip-refresh --deploy-to gh --versions-index gh/versions/index.json` 把刚归档的索引烙进页面；
   没有归档目录的本地构建/测试内嵌一份空索引（页面照常、无历史版本可选）。
@@ -295,8 +295,9 @@ git 压缩后 ~1 MB/版本：Pages 1 GB ≈ **250 个版本**（上游约 2 版/
   fetch 且必须逐字同源前缀 `./versions/`；外链/协议相对 URL/第二个 fetch/XHR/去掉 tag 校验都必须红
   （`test_backend_injection.py` 与 `test_version_select.py` 各有反证）。渲染器仍零网络、零颜色字面量（原判据保留）。
   新增资产已登记：`sitebuild.APP_ASSETS` 与 `webui.WEB_STATIC_ASSETS` 均含 `versionstore.js`。
-  线上 9 版（2.63.0.5 / 2.62.0.35 / 2.62.0.34 / 2.62.0.33 / 2.62.0.25 / 2.61.0.65 / 2.58.0.35 / 2.56.0.46 / 2.55.1.121）
-  都在 `versions/index.json`。
+  P2 上线时（2026-12-16 17:38 那次 force 重算）线上归档已到 **10 版**：新算的 2.63.0.9 排第一（最新 = 它，显示原名），
+  其后 2.63.0.5 / 2.62.0.35 / 2.62.0.34 / 2.62.0.33 / 2.62.0.25 / 2.61.0.65 / 2.58.0.35 / 2.56.0.46 / 2.55.1.121；
+  页面内嵌的 `versions.js` 就是该次发布时 `gh/versions/index.json` 的摘要（10 行），且 `versions.js` / `versions.json` 已随 gh-pages 上线。
 
 > ⚠ 当前主工作流的 gh-pages checkout 仍是整树 clone；版本目录长大到 ~200 MB 后要改成
 > `filter: blob:none` + sparse（排除 `versions/`），已用本地仓库验证：稀疏 checkout 下
