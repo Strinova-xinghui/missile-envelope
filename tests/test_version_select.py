@@ -318,7 +318,7 @@ function tracks(peak) { return { track_alt_m: [1000], track_speed_ms: [300],
   tracks: [ { key: 'PL-12', label: 'PL-12', alt_m: 1000, speed_ms: 300, peak_n_g: peak, left: [[0,0],[100,50],[200,0]] } ] }; }
 const arc = tracks(20);
 // 真加载器（命名规则/配色都走真代码），只把“已加载的 2.58.0.35 数据”注入进来（不发网络）
-sandbox.VERSIONSTORE.maneuverOf = (t) => t === '2.58.0.35' ? { data: arc, fallback: false, error: '' } : null;
+sandbox.VERSIONSTORE.maneuverOf = (t) => (t === '2.58.0.35' || t === '2.63.0.5') ? { data: arc, fallback: false, error: '' } : null;
 vm.runInNewContext(src, sandbox, { filename: 'maneuver3d.js' });
 const M = sandbox.MANEUVER3D;
 const host = E('div');
@@ -336,6 +336,13 @@ M.render(host2, local, [{ key: 'PL-12', tag: null }, { key: 'PL-12', tag: '2.58.
 const out2 = [];
 walk(host2, n => { if (n.tagName === 'G' && /m3d-track/.test(cls(n))) { const p = (n.children || []).find(c => c.tagName === 'PATH'); out2.push({ inst: n.attrs['data-inst'], base: /m3d-base/.test(cls(n)), stroke: p ? (p.style.stroke || p.attrs.stroke) : null }); } });
 out.withBase = out2;
+// 反证（线上真踩到过）：最新归档版本的标签按口径显示原名（"PL-12"），与本地实例同名；
+// 本地为基准时，最新归档实例不许因为 label 同名也被染绿。
+const host3 = E('div');
+M.render(host3, local, [{ key: 'PL-12', tag: null }, { key: 'PL-12', tag: '2.63.0.5' }], 'PL-12', 1000, 300);
+const out3 = [];
+walk(host3, n => { if (n.tagName === 'G' && /m3d-track/.test(cls(n))) { const p = (n.children || []).find(c => c.tagName === 'PATH'); out3.push({ inst: n.attrs['data-inst'], base: /m3d-base/.test(cls(n)), stroke: p ? (p.style.stroke || p.attrs.stroke) : null }); } });
+out.withLatestBase = out3;
 process.stdout.write(JSON.stringify(out));
 """
     got = _run_node(tmp_path, "p_m3d.js", body, STATIC / "maneuver3d.js", STATIC / "versionstore.js")
@@ -350,6 +357,11 @@ process.stdout.write(JSON.stringify(out));
     assert len(wb) == 2, got["withBase"]
     assert wb["PL-12"]["base"] is True and wb["PL-12"]["stroke"] == "#388E3C", got["withBase"]
     assert wb["PL-12@2.58.0.35"]["base"] is False and wb["PL-12@2.58.0.35"]["stroke"] != "#388E3C", got["withBase"]
+    # 与本地同名的「最新归档版本」实例：标签是原名，但基准只认本地那一枚
+    wl = {x["inst"]: x for x in got["withLatestBase"]}
+    assert wl["PL-12"]["base"] is True and wl["PL-12@2.63.0.5"]["base"] is False, got["withLatestBase"]
+    assert wl["PL-12@2.63.0.5"]["stroke"] != "#388E3C"
+    assert tr["PL-12"]["stroke"] != tr["PL-12@2.58.0.35"]["stroke"]
 
 
 # ------------------------------------------------------------------ ④ 壳的实例化（源码级契约）
