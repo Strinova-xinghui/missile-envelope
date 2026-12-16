@@ -673,8 +673,10 @@
       // 旧调用只给裸 key ⇒ 该 key 的本地实例算基准。
       function isBaseOf(t) {
         if (!baseKeyS) { return false; }
+        // 只按实例 id 判；裸 key 只命中本地实例。⚠ 不能按 label 判：最新归档版本的标签
+        // 按用户口径是原名（如 "PL-12"），会与本地同名实例的标签一模一样 ⇒ 两枚都染绿。
         var id = String(t.inst || t.key);
-        if (id === baseKeyS || String(t.label || '') === baseKeyS) { return true; }
+        if (id === baseKeyS) { return true; }
         return (!t.tag && String(t.key) === baseKeyS);
       }
       picked.forEach(function (t, i) {
