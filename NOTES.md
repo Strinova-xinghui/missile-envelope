@@ -4293,3 +4293,9 @@ svg 根下 title 数必须为 0，三个测试点各带 1 个 title 且文字含
   线上 `versionstore.js` sha 与源码一致，`app.js` 的 sha 与本轮源码用该索引重构建的产物逐字节一致；
   `maneuver2d.js` / `maneuver3d.js` / `figs2d.js` 的线上 sha 与仓库源码一致；gh-pages 上的 workflow 已同步带 `--versions-index`。
 
+- 线上复核补记（2026-12-16）：真浏览器打到线上站发现并修掉一个仅最新版本才有的坑 —— `maneuver3d.isBaseOf`
+  原先也按 label 判基准，而最新归档版本按口径显示原名（`PL-12`），与本地同名实例标签一模一样，两枚都被染绿。
+  改为只认实例 id；3D 探针补反证（本地 `PL-12` + `PL-12@2.63.0.5`）。修正提交 `87cec88`，重推 lastest `81d9b5f5`，
+  重跑 refresh-upstream #49770755382 成功（force，归档幂等 kept）；线上 `maneuver3d.js` 的 sha256 与源码一致，
+  真浏览器重验：本地 `PL-12` 为基准（绿、加粗）时最新归档实例 `PL-12@2.63.0.9` 不再是基准（红细线），机动包线同。
+
