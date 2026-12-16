@@ -182,7 +182,7 @@ jobs:
         if: steps.gate.outputs.skip != '1'
         working-directory: src
         run: |
-          python scripts/refresh_site.py --skip-refresh --deploy-to "$GITHUB_WORKSPACE/gh"
+          python scripts/refresh_site.py --skip-refresh --deploy-to "$GITHUB_WORKSPACE/gh" --versions-index "$GITHUB_WORKSPACE/gh/versions/index.json"
           cd "$GITHUB_WORKSPACE/gh"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
