@@ -4317,3 +4317,7 @@ svg 根下 title 数必须为 0，三个测试点各带 1 个 title 且文字含
   - 例：`il_python_4` → 本地 + `2.62.0.33` 一项；`PL-12` → 2.58.0.35 / 2.56.0.46 / 2.55.1.121；`MICA` → 2.61.0.65 / 2.58.0.35 / 2.56.0.46 / 2.55.1.121；没变过的弹不列历史版本。
 - **验证**：`tests/test_version_select.py` 增 5 项（16 项全过）：archive 去重（同内容别名不建目录、只改一个弹只记它、基线、幂等字节相同）；旧重复目录 prune；loader schema2（canonical/alias/changes、别名 load 只打 canonical URL、旧 schema1 回退）；sitebuild 透传与坏 tag 拒绝；dialog 过滤源码契约。本地 playwright 真浏览器（用 19 版重放出的 8 canonical 目录构建站点）：PL-12 下拉 4 项、MICA 5 项、cn_pl10 2 项；保存 2.58.0.35 正常加载；点 ⓘ 归档实例正常；旧 localStorage `2.63.0.18` 读入变 canonical `2.63.0.5` 且显示原名；资源请求只打 canonical 目录。
 - **线上重放**（19 个 tag）：canonical 8 个（2.55.1.121 / 2.56.0.46 / 2.58.0.35 / 2.61.0.65 / 2.62.0.25 / 2.62.0.33 / 2.62.0.34 / 2.63.0.5，共 29.3 MB，原 19 个目录 ~73 MB）；11 个别名（2.62.0.35→2.62.0.34 等；2.63.0.9/.12/.13/.14/.15/.17/.18/.20/.24/.26→2.63.0.5）。`il_python_4` changes=['2.62.0.33']。
+- **全量自检与上线**：全量 856 项 = **828 通过 / 28 跳过 / 0 失败**（571 s）；提交 `3ee3a32`，lastest 快照 `e24c9bcb`，云端 force run `50449244541` 成功。
+  gh-pages 的 `versions/` 从 19 个 tag 目录收敛为 **8 个 canonical**（11 个别名只在 `versions/index.json` 的 aliases 里），线上索引 schema 2、9875 B；
+  `versions.js`/`versions.json` 与线上 `versions/index.json` 逐字段相等（latest_tag=2.63.0.26）；被删的旧目录（如 2.63.0.26）返回 404，canonical 2.63.0.5 仍 200；
+  线上 `app.js` sha 前 8 位 `833957e3`、`versionstore.js` `d8d35bcb`（均为新版）。真浏览器打线上站点：`il_python_4` 的 ⓘ 下拉只剩「本地数据（当前站内版本）」+「数据版本 2.62.0.33」（desc 写「共 1 个实际有变化的历史版本」），保存后读到归档并画出 `il_python_4 (2.62.0.33)` 点；PL-12 下拉只剩 2.58.0.35 / 2.56.0.46 / 2.55.1.121。
