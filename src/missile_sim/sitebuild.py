@@ -895,8 +895,32 @@ def _versions_payload(root, versions_index=None) -> dict:
                      "maneuver_missiles": int(r.get("maneuver_missiles") or 0),
                      "tracks": int(r.get("tracks") or 0),
                      "bytes": int(r.get("bytes") or 0)})
-    return {"schema": int(raw.get("schema") or 1),
-            "generated_utc": str(raw.get("generated_utc") or ""), "versions": rows}
+    # P2.1（2026-12-17）：schema 2 索引带 latest_tag / aliases / changes（前端据此只展示实际有变化的版本）。
+    # 旧 schema 1 只有 versions：原样透传成 {schema:1, versions}，前端按「不限」处理。
+    out = {"schema": int(raw.get("schema") or 1),
+           "generated_utc": str(raw.get("generated_utc") or ""), "versions": rows}
+    if isinstance(raw.get("latest_tag"), str) and raw.get("latest_tag"):
+        lt = str(raw.get("latest_tag"))
+        if not re.match(r"^[0-9][0-9A-Za-z._-]*$", lt) or ".." in lt:
+            raise GateError(f"版本索引里有非法 latest_tag：{lt!r}")
+        out["latest_tag"] = lt
+    if isinstance(raw.get("aliases"), dict):
+        al = {}
+        for a, c in raw.get("aliases").items():
+            a, c = str(a), str(c)
+            if not re.match(r"^[0-9][0-9A-Za-z._-]*$", a) or not re.match(r"^[0-9][0-9A-Za-z._-]*$", c):
+                raise GateError(f"版本索引里有非法 alias：{a!r} → {c!r}")
+            al[a] = c
+        out["aliases"] = al
+    if isinstance(raw.get("changes"), dict):
+        tags = {r["tag"] for r in rows}
+        ch = {}
+        for k, v in raw.get("changes").items():
+            if not isinstance(v, list):
+                raise GateError(f"版本索引 changes[{k!r}] 不是列表")
+            ch[str(k)] = [str(t) for t in v if str(t) in tags]
+        out["changes"] = ch
+    return out
 
 
 def build_static_app(out_dir, *, root=DEFAULT_ROOT, source_url: str | None = None,

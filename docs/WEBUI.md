@@ -30,7 +30,7 @@ python -m missile_sim.webui --tier standard --jobs 4 --quiet --no-browser
 | `src/missile_sim/webui_static/sandbox.html` | 空战沙盒（**图4** 回放页）**整页**（无占位符） | `GET /fig4` 直发字节（**不**进静态白名单，见 §8）；旧 `GET /sandbox` 是 302 别名（随下个破坏性版本删） |
 | `src/missile_sim/webui_static/sandbox.css` / `sandbox.js` | 沙盒的样式与逻辑（回放条 / 事件标点 / 悬停框，复用查看器的相机与投影） | **不渲染**，`GET /static/sandbox.*` 直发字节 |
 | `src/missile_sim/webui_static/versionstore.js` | **数据版本加载器**（P2，2026-12-16）：全站唯一允许 `fetch(` 的文件，只同源按需取 `./versions/<tag>/{catalog,maneuver}.json`，内存缓存、失败回退本地、按实例配色 | **不渲染**，`GET /static/versionstore.js`；已登记进 `WEB_STATIC_ASSETS` 与 `sitebuild.APP_ASSETS` |
-| `versions.js` / `versions.json`（构建期**生成**） | 只内嵌版本索引（`window.__VERSIONS__`）：版本下拉与「最新 = 第一条」的唯一来源 | `build_static_app()` 生成；不在白名单（不是源码资产） |
+| `versions.js` / `versions.json`（构建期**生成**） | 只内嵌版本索引（`window.__VERSIONS__`，schema 2）：`latest_tag` / canonical `versions` / `aliases` / `changes`（每枚弹实际有变化的版本）；版本下拉按 `changes` 过滤，最新名次按 `latest_tag` 的 canonical 判定 | `build_static_app()` 生成；不在白名单（不是源码资产） |
 
 设计口径：
 

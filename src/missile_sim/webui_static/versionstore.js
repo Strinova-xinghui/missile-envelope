@@ -42,18 +42,94 @@
     return V.versions().map(function (r) { return String((r && r.tag) || ""); })
       .filter(function (t) { return V.validTag(t); });
   };
-  /* 最新 = versions/index.json 第一条（按版本号倒序，由 P1 归档管线保证）。 */
-  V.latestTag = function () { var ts = V.tags(); return ts.length ? ts[0] : ""; };
+  /* 最新 = 索引里的 latest_tag（schema 2：最新上游 tag，可能是一个别名，与某个 canonical 版本共享数据）；
+   * 旧索引没有 latest_tag 时退回 versions 第一条（按版本号倒序）。它决定「最新版本显示原名、不加后缀」。 */
+  V.latestUpstreamTag = function () {
+    var idx = rawIndex();
+    var lt = idx && idx.latest_tag ? String(idx.latest_tag) : "";
+    if (lt && V.validTag(lt) && (V.canonOf(lt) || V.tags().indexOf(lt) >= 0)) { return lt; }
+    var ts = V.tags(); return ts.length ? ts[0] : "";
+  };
+  /* 「最新数据」的 canonical tag：下拉只列 canonical；显示名比较的是它（上游最新 tag 可能只是它的别名）。 */
+  V.latestTag = function () {
+    var up = V.latestUpstreamTag();
+    if (!up) { return ""; }
+    return V.canonOf(up) || up;
+  };
   V.validTag = function (tag) {
     var t = String(tag === undefined || tag === null ? "" : tag);
     return TAG_RE.test(t) && t.indexOf("..") < 0;
   };
-  V.knownTag = function (tag) { return V.tags().indexOf(String(tag)) >= 0; };
+  /* 已知的版本 id：canonical 或别名（需要经 canonOf 落到实际存档目录）。 */
+  V.knownTag = function (tag) {
+    var t = String(tag === undefined || tag === null ? "" : tag);
+    if (!V.validTag(t)) { return false; }
+    return V.canonTags().indexOf(t) >= 0 || !!V.canonOf(t);
+  };
+  /* 能当数据版本用的 tag：有实际存档目录的（canonical）。别名不能单独加载。 */
+  V.dataTag = function (tag) { return V.canonTags().indexOf(String(tag)) >= 0; };
   V.rowOf = function (tag) {
     var out = null, want = String(tag);
     V.versions().forEach(function (r) { if (r && String(r.tag) === want) { out = r; } });
     return out;
   };
+
+  /* ---------- 归档内容去重（P2.1，2026-12-17 用户口径）：索引只列「数据真的变过」的版本 ----------
+   * index.json（schema 2）有三层：
+   *   versions  —— 只列**内容真的变过**的 canonical 版本（最早出现的那个 tag，倒序）；
+   *   aliases   —— 其余上游 tag → 内容相同的 canonical 版本（它们的数据同一份）；
+   *   latest_tag（缺省取 versions 第一条）—— 最新见过的上游 tag（用于「最新版本原名、不加后缀」）。
+   * changes   —— {弹 key: [它实际有变化的版本 tag…]}（每个列出的 tag 都是 canonical 版本的 tag）。
+   * 旧 schema 1（每条都当独立版本）：照样能读，但没有 aliases/changes（每枚弹只能选「全部/不限」）。 */
+  var CHANGES_KEY = "__" + "VERSIONCHANGES" + "__";
+  V.canonTags = function () {
+    return V.versions().map(function (r) { return String((r && r.tag) || ""); })
+      .filter(function (t) { return V.validTag(t); });
+  };
+  V.aliases = function () {
+    var idx = rawIndex();
+    return (idx && idx.aliases && typeof idx.aliases === "object") ? idx.aliases : {};
+  };
+  /* 某个已知 tag（canonical 或别名）最终落在哪个存了数据的 canonical 版本上；未知返回 ""。 */
+  V.canonOf = function (tag) {
+    var t = String(tag === undefined || tag === null ? "" : tag);
+    if (!t) { return ""; }
+    if (V.canonTags().indexOf(t) >= 0) { return t; }
+    var al = V.aliases();
+    var target = al[t];
+    if (typeof target === "string" && V.canonTags().indexOf(target) >= 0) { return target; }
+    return "";
+  };
+  /* 某枚弹实际有变化的 canonical 版本 tag 列表（按索引里的版本顺序，即从新到旧）。 */
+  V.changesOf = function (key) {
+    var idx = rawIndex();
+    var ch = (idx && idx.changes && typeof idx.changes === "object" && !Array.isArray(idx.changes)) ? idx.changes : null;
+    var k = String(key === undefined || key === null ? "" : key);
+    var order = V.canonTags();
+    if (!ch) {
+      // 旧索引没有逐弹变化记录：没法判断哪些版本对它没意义 ⇒ 只能给全部 canonical（由调用方标注「不限」）
+      return { known: false, tags: order.slice() };
+    }
+    var raw = ch[k];
+    var want = Array.isArray(raw) ? raw : [];
+    var seen = {}, out = [];
+    order.forEach(function (t) { if (want.indexOf(t) >= 0 && !seen[t]) { seen[t] = 1; out.push(t); } });
+    return { known: true, tags: out };
+  };
+  /* 之前（P2）按 tag 选择时存档里写的是「上游 tag」；内容去重后那些 tag 多半只剩别名，
+   * 这份内存里的「旧选择 → 显示用」映射按旧索引（loadedAliasTags）保留，让旧存档继续显示原 tag。 */
+  V.rememberAlias = function (alias, canon) {
+    var a = String(alias || ""), c = String(canon || "");
+    if (!a || !c || a === c) { return; }
+    if (!V._oldAlias) { V._oldAlias = {}; }
+    V._oldAlias[a] = c;
+  };
+  V.isOldAlias = function (tag) {
+    var t = String(tag || "");
+    return !!(V._oldAlias && V._oldAlias[t] && V._oldAlias[t] === V.canonOf(t) && V.canonTags().indexOf(t) < 0);
+  };
+  /* 实际要加载/取数的 canonical tag（选择里可能存着旧别名）。 */
+  V.effTag = function (tag) { return V.canonOf(tag) || String(tag || ""); };
 
   /* ---------- 实例 ---------- */
   /* 旧存档是字符串数组；新存档是 {key, tag} 对象数组。两种都认。 */
@@ -79,19 +155,29 @@
     var b = String(base === undefined || base === null ? "" : base);
     var t = (tag === undefined || tag === null || tag === "") ? null : String(tag);
     if (!t) { return b; }
-    if (t === V.latestTag()) { return b; }
+    // 最新数据：最新上游 tag 本身，或它/最新 canonical 的别名（数据就是最新那份）⇒ 显示原名
+    if (t === V.latestTag() || t === V.latestUpstreamTag() || (V.isOldAlias(t) && V.canonOf(t) === V.latestTag())) { return b; }
     return b + " (" + t + ")";
   };
-  V.isLatest = function (tag) { return !!tag && String(tag) === V.latestTag(); };
+  V.isLatest = function (tag) {
+    var t = String(tag || "");
+    if (!t) { return false; }
+    return t === V.latestTag() || t === V.latestUpstreamTag() || (V.isOldAlias(t) && V.canonOf(t) === V.latestTag());
+  };
 
   /* ---------- 数据 ---------- */
   V.local = function () {
     return { catalog: global.__CATALOG__ || null, maneuver: global.__MANEUVER__ || null };
   };
   V.cacheOf = function (tag) { return entries[String(tag)] || null; };
+  function canonKey(tag) {
+    var s = String(tag === undefined || tag === null ? "" : tag);
+    if (!s) { return ""; }
+    return V.canonOf(s) || s;
+  }
   V.status = function (tag) {
     if (!tag) { return { state: "local", error: "" }; }
-    var e = entries[String(tag)];
+    var e = entries[canonKey(tag)];
     if (!e) { return { state: "idle", error: "" }; }
     return { state: e.state, error: e.error || "" };
   };
@@ -100,7 +186,8 @@
       var L = V.local();
       return { tag: null, state: "local", catalog: L.catalog, maneuver: L.maneuver, fallback: false, error: "" };
     }
-    var e = entries[tag];
+    var ck = canonKey(tag);
+    var e = entries[ck];
     if (!e) { return { tag: tag, state: "idle", catalog: null, maneuver: null, fallback: false, error: "" }; }
     if (e.state === "ready") {
       return { tag: tag, state: "ready", catalog: e.catalog, maneuver: e.maneuver, fallback: false, error: "" };
@@ -125,7 +212,7 @@
   }
   V.catalogOf = function (tag) { return kindOf(tag, "catalog"); };
   V.maneuverOf = function (tag) { return kindOf(tag, "maneuver"); };
-  V.errorOf = function (tag) { var e = entries[String(tag)]; return (e && e.state === "error") ? (e.error || "加载失败") : ""; };
+  V.errorOf = function (tag) { var e = entries[canonKey(tag)]; return (e && e.state === "error") ? (e.error || "加载失败") : ""; };
 
   /* 全站唯一的网络调用点：url 只由 "./versions/" + 已校验 tag + "/" + file 拼出。 */
   function fetchJson(url) {
@@ -139,6 +226,8 @@
     if (!V.validTag(t) || !V.knownTag(t)) {
       return Promise.resolve({ ok: false, tag: t, state: "error", error: "未知或非法的版本标签：" + t });
     }
+    // 只有 canonical 版本有存档目录；旧索引的 tags 全都是 canonical，canonOf 原样返回。
+    t = V.canonOf(t) || t;
     var e = entries[t];
     if (e && e.state === "ready") { return Promise.resolve({ ok: true, tag: t, state: "ready" }); }
     if (e && e.promise) { return e.promise; }
@@ -169,7 +258,7 @@
   V.load = load;
   /* 强制重试：把失败条目清掉再加载（弹窗再次保存同一版本时用）。 */
   V.retry = function (tag) {
-    var t = String(tag || "");
+    var t = canonKey(tag);
     var e = entries[t];
     if (e && e.state === "error") { delete entries[t]; }
     return load(t);
@@ -188,8 +277,9 @@
       var L = V.local();
       return { inst: id, key: it.key, tag: it.tag, state: "error", catalog: L.catalog, maneuver: L.maneuver, fallback: true, error: "版本 " + it.tag + " 不在版本索引里" };
     }
-    if (!entries[it.tag]) { load(it.tag); }
-    var d = desc(it.tag);
+    var ck = canonKey(it.tag);
+    if (!entries[ck]) { load(ck); }
+    var d = desc(ck);
     return { inst: id, key: it.key, tag: it.tag, state: d.state, catalog: d.catalog, maneuver: d.maneuver, fallback: d.fallback, error: d.error };
   };
 
@@ -198,7 +288,7 @@
     var cat = null;
     if (!tag) { cat = V.local().catalog; }
     else {
-      var e = entries[String(tag)];
+      var e = entries[canonKey(tag)];
       if (!e || e.state !== "ready") { return false; }
       cat = e.catalog;
     }

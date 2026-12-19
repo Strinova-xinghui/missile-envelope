@@ -236,7 +236,7 @@ workflow**，而本仓默认分支现在是 `gh-pages`（发布分支）—— �
 用户口径（2026-12-10）：「把缓存转正作为版本历史，所有计算结果都能按版本保留；
 版本号非最新时标签加版本号；解除同名弹限制以便跨版本对比」。
 
-**存储**：`gh-pages/versions/<tag>/`，一版一目录、只增不改（与上游 tag 一一对应）：
+**存储**（P2.1，2026-12-17 起按用户口径「没变化的版本也没必要存档」）：`gh-pages/versions/<tag>/` 只为**内容真的变过**的版本建目录；内容相同的后续上游 tag 不建目录，只在 `versions/index.json` 的 `aliases` 里记成 canonical tag 的别名（canonical = 该内容最早出现的那个 tag）。下面表格描述的是每个 canonical 目录里的三个文件：
 
 | 文件 | 内容 | 体积（实测） |
 | --- | --- | --- |
@@ -299,6 +299,24 @@ git 压缩后 ~1 MB/版本：Pages 1 GB ≈ **250 个版本**（上游约 2 版/
   其后 2.63.0.5 / 2.62.0.35 / 2.62.0.34 / 2.62.0.33 / 2.62.0.25 / 2.61.0.65 / 2.58.0.35 / 2.56.0.46 / 2.55.1.121；
   页面内嵌的 `versions.js` 就是该次发布时 `gh/versions/index.json` 的摘要（10 行），且 `versions.js` / `versions.json` 已随 gh-pages 上线。
 
+
+**P2.1（2026-12-17，用户反馈）：「只展示实际有变化的版本；没变化的版本也没必要存档」**
+- 用户原话（截图里 `il_python_4` 的下拉列了全部 12 个 tag）：「以 python4 为例，这个文件根本没有这么频繁变化，应当只展示实际有变化的版本。同理没变化的版本也没必要存档」。
+- **归档去重**（`scripts/archive_version.py`）：对每份产物算**内容指纹 sha256**（忽略每次重算都变的 `generated_utc`、`solver.data_version`，以及行内来源路径 `resource` 的 `upstream/<tag>/` 段；missiles / tracks 按 key 排序后比较，纯顺序变化不算）。
+  - 指纹与已有版本相同 ⇒ **不建目录**，只在 `versions/index.json` 的 `aliases` 里记 `新 tag → canonical tag`（canonical = 该内容最早出现的 tag）。`latest_tag` 单独记最新见过的上游 tag。
+  - 指纹不同 ⇒ 才写 `versions/<tag>/{catalog,maneuver,meta}.json`（同 tag 幂等：内容/元数据字节相同写 kept；`generated_utc` 沿用旧值，force 重算不产生无意义的字节变化）。
+  - 旧管线已经存下的重复目录在下次归档时被识别成别名并用 `shutil.rmtree` 清掉（`meta.pruned`）；回填/强制重算走同一入口，顺序乱也不影响 canonical 选取（按版本号从旧到新）。
+- **索引 schema 2**（`versions/index.json`，仍随页面 `versions.js`/`versions.json` 内嵌、不含版本数据本体）：
+  - `latest_tag` = 最新见过的上游 tag（可能是某个 canonical 的别名）；`versions` = **只有内容真的变过的** canonical 版本行（倒序）；
+  - `aliases` = `{上游 tag: canonical tag}`；`changes` = `{弹 key: [它实际有变化的 canonical tag…]}`（每次归档从全部 canonical 归档重算，包括首次出现的基线版本；**删除**不算可选的版本、不列；没变过的版本绝不出现）。
+  - `sitebuild._versions_payload()` 校验并透传这三个字段（坏 tag / 非法结构在构建期 GateError）；`changes` 引用的 tag 必须落在 canonical `versions` 里。旧 schema 1 索引（只有 versions）仍然可读：前端退回「不限（列出全部 canonical）」。
+- **前端**（`versionstore.js` / `app.js`）：
+  - `V.canonTags()/aliases()/canonOf(tag)/changesOf(key)/latestUpstreamTag()`；`latestTag()` = 最新 TAG 对应的 canonical（显示名比较用它）。`displayName(base, tag)`：最新上游 tag、最新 canonical、它们的别名都显示原名，其它非最新 canonical 加 ` (tag)`。
+  - 别名 tag 只能当「版本 id」看，不能加载：`load(别名)` 经 `canonOf` 落到 canonical 目录（例：旧存档的 `2.63.0.18` → 请求 `./versions/2.63.0.5/…`，缓存也共享）。`poolNorm` / `poolUnpack` 把旧 localStorage 里的别名规范到 canonical（旧存档不必清）；`status/desc/hasMissile/retry` 同样经 `canonKey`。
+  - 弹窗下拉：`verOpen` 用 `V.changesOf(it.key)` = **只有这枚弹实际有变化的 canonical 版本**（按版本倒序），加「本地数据（当前站内版本）」；当前已选的 tag 即使在筛选之外也保留。说明行会写「共 N 个实际有变化的历史版本」。
+  - 实例：`il_python_4` 只剩「本地数据」+「数据版本 2.62.0.33」；PL-12 → 2.58.0.35 / 2.56.0.46 / 2.55.1.121；MICA → 2.61.0.65 / 2.58.0.35 / 2.56.0.46 / 2.55.1.121；从基线到最新都没变的弹（只在最早 canonical 里出现）不再列任何「历史版本」。
+- **判据**（`tests/test_version_select.py` 新增 5 项，node 真模块 + Python 归档实跑）：archive 去重只存变过的版本（B 同内容只成别名、C 只改 foo 就只记 foo、D 同 C 又成别名、幂等字节相同）；旧重复目录被清掉；loader schema 2 的 canonical/alias/changes 与旧 schema 1 回退；sitebuild 透传 schema 2 字段并拒绝坏 tag；`verOpen` 只用 `changesOf` 的过滤源码契约。
+- **线上重放**（2026-12-18 复核，19 个线上 tag）：`2.55.1.121 / 2.56.0.46 / 2.58.0.35 / 2.61.0.65 / 2.62.0.25 / 2.62.0.33 / 2.62.0.34 / 2.63.0.5` 8 个 canonical（共 29.3 MB）；11 个别名（2.62.0.35→2.62.0.34；2.63.0.9/.12/.13/.14/.15/.17/.18/.20/.24/.26→2.63.0.5）；`il_python_4` changes=['2.62.0.33']，`PL-12`=3 个、`MICA`=4 个。P2.1 上线后这些重复目录将从 gh-pages 的树里删掉（git 历史仍留旧 commit）。
 > ⚠ 当前主工作流的 gh-pages checkout 仍是整树 clone；版本目录长大到 ~200 MB 后要改成
 > `filter: blob:none` + sparse（排除 `versions/`），已用本地仓库验证：稀疏 checkout 下
 > `git add -A` 提交不会删除目录外的 `versions/`（提交树保留）。

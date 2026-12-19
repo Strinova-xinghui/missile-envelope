@@ -397,7 +397,7 @@ def test_app_instance_persistence_is_string_array_compatible():
     body = js[js.index("function poolAdd("):js.index("function poolAdd(") + 500]
     assert "poolInstId(x) === id" in body
     # 弹窗入口：ⓘ 变成按钮，点了开弹窗
-    assert 'info.onclick = function () { verOpen(k); };' in js
+    assert 'info.onclick = function () { verOpen(it); };' in js, "ⓘ 按钮把实例对象交给弹窗（归档实例的 tag 不能丢）"
     assert "标题" not in js[js.index("function poolMountDialog("):js.index("function verOpen(")] or True
     # 通过池：本地 + 归档两种来源，加载失败回退由加载器给出
     assert "V.load(it.tag)" in js and "V.maneuverOf" in js
@@ -417,4 +417,221 @@ def test_app_pool_dialog_copy_and_controls():
         assert cls in css, f"app.css 缺 {cls}"
     for var in ("--card", "--line", "--fg", "--dim", "--accent", "--err"):
         assert var in css[css.index(".ver-overlay"):], f"弹窗样式没用 {var} 变量"
+
+
+
+# ------------------------------------------------------------------ ⑤ P2.1 内容去重（2026-12-17）
+
+def _mk_catalog(tag, rows, extra=None):
+    return {"schema": 1, "generated_utc": "t-" + tag, "solver": {"solver": "wt-missile", "model": "m", "version": "2.59.0.28", "data_version": tag, "sha256": "abc"},
+            "archive_sha256": None, "reference": {"alt_m": 10000}, "count": len(rows), "computable": len(rows), "unsupported": [], "missiles": rows}
+
+
+def _mk_row(key, dv, tag):
+    return {"native": key, "key": key, "label": key, "full_name": key, "seeker": "IR", "resource": "upstream/" + tag + "/" + key,
+            "resource_sha256": None, "in_pool11": False, "duplicate_of": None, "default_hidden": False, "metadata_version": "2.59.0.28", "dv": dv, "bc": 1000.0 + dv, "gamma": 100.0, "ginv": 0.01}
+
+
+def _mk_maneuver(tag, missiles, tracks):
+    return {"schema": 3, "generated_utc": "m-" + tag, "solver": {"solver": "wt-missile", "model": "m", "version": "2.59.0.28", "data_version": tag, "sha256": "abc"},
+            "reference": {"alt_m": 10000}, "style": {"point_color": "#D32F2F"}, "g0": 9.80665, "q_kpa": [10.0, 20.0], "atmosphere": [],
+            "track_alt_m": [1000.0], "track_speed_ms": [300.0], "track_duration_s": 9.0, "track_model": "x", "missiles": missiles,
+            "unmeasurable_missiles": [], "tracks": tracks}
+
+
+def _mk_man_missile(key, n):
+    return {"key": key, "native": key, "label": key, "n_max": [n, n + 1.0], "n_cmd": 50.0, "m_dry": 100.0, "delay_s": 0.3, "n_samples": 2, "cy_peak": 1.0, "q_cross_kpa": 100.0, "sl_m2": 0.1}
+
+
+def _mk_track(key, peak):
+    return {"key": key, "label": key, "alt_m": 1000.0, "speed_ms": 300.0, "n_cmd": 50.0, "peak_n_g": peak, "radius_m": 1000.0, "range_m": 2000.0, "t_end_s": 9.0, "left": [[0, 0], [100, peak]]}
+
+
+def _write_version(srcroot, tag, catalog, maneuver, meta=None):
+    d = srcroot / tag
+    d.mkdir(parents=True, exist_ok=True)
+    cb = (json.dumps(catalog, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+    mb = (json.dumps(maneuver, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+    (d / "catalog.json").write_bytes(cb)
+    (d / "maneuver.json").write_bytes(mb)
+    if meta is not None:
+        (d / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    return d / "catalog.json", d / "maneuver.json"
+
+
+def test_archive_dedupe_only_stores_versions_where_data_changed(tmp_path):
+    """用户口径（2026-12-17）：只展示实际有变化的版本；没变化的版本不重复存档。
+
+    A 与 B 只有易变字段（generated_utc / solver.data_version / resource 里的 tag）不同 ⇒ 同一份数据：
+    B 不建目录、只进 aliases，且它是最新见过的 tag ⇒ latest_tag 指向 B（最新数据仍显示原名）。
+    C 只改了 foo 一个值 ⇒ 新建目录，且 changes 里只有 foo 记到 C。D 与 C 相同 ⇒ 又是别名。
+    """
+    import importlib
+    sys_path_added = False
+    import sys as _sys
+    if str(ROOT / 'scripts') not in _sys.path:
+        _sys.path.insert(0, str(ROOT / 'scripts'))
+    av = importlib.import_module('archive_version')
+    src = tmp_path / 'src'
+    root = tmp_path / 'versions'
+    def write(tag, foo_dv, foo_n, mica_dv=0.0):
+        rows = [_mk_row('foo', foo_dv, tag), _mk_row('mica', mica_dv, tag)]
+        cat = _mk_catalog(tag, rows)
+        man = _mk_maneuver(tag, [_mk_man_missile('foo', foo_n), _mk_man_missile('mica', 20.0)], [_mk_track('foo', foo_n), _mk_track('mica', 20.0)])
+        return _write_version(src, tag, cat, man)
+    cp, mp = write('1.0.0.1', 100.0, 10.0)
+    m1 = av.archive('1.0.0.1', root / '1.0.0.1', catalog_path=cp, maneuver_path=mp, quiet=True)
+    assert m1['stored'] is True and (root / '1.0.0.1' / 'meta.json').is_file()
+    # 1.0.0.2：只改易变字段（等价于 force 重算）
+    cp, mp = write('1.0.0.2', 100.0, 10.0)
+    m2 = av.archive('1.0.0.2', root / '1.0.0.2', catalog_path=cp, maneuver_path=mp, quiet=True)
+    assert m2['stored'] is False and m2['alias_of'] == '1.0.0.1'
+    assert not (root / '1.0.0.2').exists(), "内容没变的版本不得建目录/存档"
+    idx = json.loads((root / 'index.json').read_text(encoding='utf-8'))
+    assert idx['schema'] == 2 and [r['tag'] for r in idx['versions']] == ['1.0.0.1']
+    assert idx['aliases'] == {'1.0.0.2': '1.0.0.1'} and idx['latest_tag'] == '1.0.0.2'
+    # 1.0.0.3：foo 真的变了（mica 没变）
+    cp, mp = write('1.0.0.3', 150.0, 12.0)
+    m3 = av.archive('1.0.0.3', root / '1.0.0.3', catalog_path=cp, maneuver_path=mp, quiet=True)
+    assert m3['stored'] is True and (root / '1.0.0.3' / 'catalog.json').is_file()
+    idx = json.loads((root / 'index.json').read_text(encoding='utf-8'))
+    assert [r['tag'] for r in idx['versions']] == ['1.0.0.3', '1.0.0.1']
+    assert idx['latest_tag'] == '1.0.0.3' and idx['aliases'] == {'1.0.0.2': '1.0.0.1'}
+    assert idx['changes']['foo'] == ['1.0.0.1', '1.0.0.3'], idx['changes']
+    assert idx['changes']['mica'] == ['1.0.0.1'], "mica 没变：它只应记在最早出现的那版，不记到 1.0.0.3"
+    # 1.0.0.4 与 1.0.0.3 内容相同 ⇒ 别名，不存档；且它是最新见过的 tag
+    cp, mp = write('1.0.0.4', 150.0, 12.0)
+    m4 = av.archive('1.0.0.4', root / '1.0.0.4', catalog_path=cp, maneuver_path=mp, quiet=True)
+    assert m4['stored'] is False and m4['alias_of'] == '1.0.0.3' and not (root / '1.0.0.4').exists()
+    idx = json.loads((root / 'index.json').read_text(encoding='utf-8'))
+    assert idx['latest_tag'] == '1.0.0.4' and idx['aliases']['1.0.0.4'] == '1.0.0.3'
+    # 幂等：再归档同一 canonical / 别名 tag，目录与索引一个字节都不变
+    before = {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob('*') if p.is_file()}
+    av.archive('1.0.0.3', root / '1.0.0.3', catalog_path=src / '1.0.0.3' / 'catalog.json', maneuver_path=src / '1.0.0.3' / 'maneuver.json', quiet=True)
+    av.archive('1.0.0.4', root / '1.0.0.4', catalog_path=src / '1.0.0.4' / 'catalog.json', maneuver_path=src / '1.0.0.4' / 'maneuver.json', quiet=True)
+    after = {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob('*') if p.is_file()}
+    assert before == after, "重复归档不得产生新字节（generated_utc 不能抖）"
+
+
+def test_archive_dedupe_prunes_legacy_duplicate_directories(tmp_path):
+    """旧管线（P2）已存下的同内容重复目录：新归档接管时识别为别名并清掉，数据本体只留 canonical 一份。"""
+    import importlib
+    import sys as _sys
+    if str(ROOT / 'scripts') not in _sys.path:
+        _sys.path.insert(0, str(ROOT / 'scripts'))
+    av = importlib.import_module('archive_version')
+    src = tmp_path / 'src'; root = tmp_path / 'versions'
+    def write(tag, dv):
+        cat = _mk_catalog(tag, [_mk_row('foo', dv, tag)])
+        man = _mk_maneuver(tag, [_mk_man_missile('foo', 10.0)], [_mk_track('foo', 10.0)])
+        return _write_version(src, tag, cat, man)
+    # 模拟旧状态：两个同内容目录 1.0.0.1 / 1.0.0.2 都在，索引 schema 1 两条都列
+    for t in ('1.0.0.1', '1.0.0.2'):
+        cp, mp = write(t, 100.0)
+        d = root / t; d.mkdir(parents=True, exist_ok=True)
+        for f in ('catalog.json', 'maneuver.json'):
+            (d / f).write_bytes((src / t / f).read_bytes())
+        (d / 'meta.json').write_text(json.dumps({'tag': t, 'generated_utc': 'g-' + t, 'catalog': {'bytes': (d / 'catalog.json').stat().st_size}, 'maneuver': {'bytes': (d / 'maneuver.json').stat().st_size}}), encoding='utf-8')
+    (root / 'index.json').write_text(json.dumps({'schema': 1, 'versions': [{'tag': '1.0.0.2'}, {'tag': '1.0.0.1'}]}), encoding='utf-8')
+    cp, mp = write('1.0.0.3', 100.0)
+    meta = av.archive('1.0.0.3', root / '1.0.0.3', catalog_path=cp, maneuver_path=mp, quiet=True)
+    assert meta['stored'] is False and meta['alias_of'] == '1.0.0.1'
+    assert sorted(p.name for p in root.iterdir() if p.is_dir()) == ['1.0.0.1'], "重复目录必须清掉"
+    assert not (root / '1.0.0.2').exists() and not (root / '1.0.0.3').exists()
+    idx = json.loads((root / 'index.json').read_text(encoding='utf-8'))
+    assert [r['tag'] for r in idx['versions']] == ['1.0.0.1']
+    assert idx['aliases'] == {'1.0.0.3': '1.0.0.1', '1.0.0.2': '1.0.0.1'} and idx['latest_tag'] == '1.0.0.3'
+
+
+_LOADER_V2_PROBE = r"""
+const fs = require('fs'), vm = require('vm');
+const src = fs.readFileSync(process.argv[2], 'utf8');
+const calls = [];
+function mkData(url) {
+  if (url.indexOf('catalog.json') >= 0) return { missiles: [ { key: 'PL-12', label: 'PL-12', dv: 932.6, bc: 3078.1, ginv: 0.017 }, { key: 'il_python_4', label: 'il_python_4', dv: 1273.7, bc: 1332.1, ginv: 0.0141 } ] };
+  return { missiles: [ { key: 'PL-12', label: 'PL-12', n_max: [30, 31], n_cmd: 38, m_dry: 132, delay_s: 0.3 }, { key: 'il_python_4', label: 'il_python_4', n_max: [10, 11], n_cmd: 50, m_dry: 61.6, delay_s: 1.2 } ], tracks: [] };
+}
+const sandbox = { console, JSON, Math, Number, String, Object, Array, Promise, isFinite, RegExp, parseInt, isNaN,
+  fetch: (u) => { calls.push(String(u)); return Promise.resolve({ ok: true, json: () => Promise.resolve(mkData(String(u))) }); },
+  __VERSIONS__: { schema: 2, latest_tag: '2.63.0.18',
+    versions: [ { tag: '2.63.0.5' }, { tag: '2.62.0.34' } ],
+    aliases: { '2.63.0.18': '2.63.0.5', '2.63.0.9': '2.63.0.5' },
+    changes: { 'PL-12': ['2.63.0.5'], 'il_python_4': ['2.62.0.34'] } },
+  __CATALOG__: { missiles: [ { key: 'PL-12', label: 'PL-12', dv: 932.6, bc: 3078.1, ginv: 0.01767 } ] },
+  __MANEUVER__: { missiles: [], tracks: [] } };
+sandbox.window = sandbox; sandbox.globalThis = sandbox;
+vm.runInNewContext(src, sandbox, { filename: 'versionstore.js' });
+const V = sandbox.VERSIONSTORE;
+(async () => {
+  const out = {};
+  out.canon = V.canonTags(); out.latest = V.latestTag(); out.latestUp = V.latestUpstreamTag();
+  out.canonOf = { alias: V.canonOf('2.63.0.18'), old: V.canonOf('2.63.0.9'), canon: V.canonOf('2.63.0.5'), unknown: V.canonOf('9.9.9') };
+  out.changes = { pl: V.changesOf('PL-12'), il4: V.changesOf('il_python_4'), none: V.changesOf('no_such') };
+  out.display = { local: V.displayName('PL-12', null), latestAliasTag: V.displayName('PL-12', '2.63.0.18'), latestCanon: V.displayName('PL-12', '2.63.0.5'), old: V.displayName('PL-12', '2.62.0.34') };
+  out.known = { latestAlias: V.knownTag('2.63.0.18'), oldAlias: V.knownTag('2.63.0.9'), canon: V.knownTag('2.63.0.5'), unknown: V.knownTag('9.9.9'), dataAlias: V.dataTag('2.63.0.18'), dataCanon: V.dataTag('2.63.0.5') };
+  // 选别名 tag 取数：落到 canonical 目录，请求仍是 canonical 路径
+  const r1 = await V.load('2.63.0.18');
+  out.loadAlias = { res: r1, state: V.status('2.63.0.18').state, sameState: V.status('2.63.0.5').state, calls: calls.slice() };
+  const w = V.maneuverOf('2.63.0.18');
+  out.dataViaAlias = w ? w.data.missiles[0].n_max[0] : null;
+  out.hasViaAlias = V.hasMissile('2.63.0.18', 'PL-12');
+  const r2 = await V.load('2.63.0.5');
+  out.cachedCalls = calls.length;
+  out.bad = await V.load('../evil');
+  out.unknown = await V.load('9.9.9');
+  // 旧 schema 1 索引（没有 aliases/changes/latest_tag）：退回「全部版本、不限」
+  sandbox.__VERSIONS__ = { schema: 1, versions: [ { tag: '2.63.0.13' }, { tag: '2.63.0.12' } ] };
+  out.legacy = { canon: V.canonTags(), latest: V.latestTag(), ch: V.changesOf('il_python_4') };
+  process.stdout.write(JSON.stringify(out));
+})();
+"""
+
+
+def test_loader_schema2_canonical_alias_and_changes(tmp_path):
+    got = _run_node(tmp_path, 'p_loader2.js', _LOADER_V2_PROBE, STATIC / 'versionstore.js')
+    assert got['canon'] == ['2.63.0.5', '2.62.0.34']
+    assert got['latestUp'] == '2.63.0.18' and got['latest'] == '2.63.0.5', "最新数据 = 最新 tag 的 canonical 版本"
+    assert got['canonOf'] == {'alias': '2.63.0.5', 'old': '2.63.0.5', 'canon': '2.63.0.5', 'unknown': ''}
+    assert got['changes'] == {'pl': {'known': True, 'tags': ['2.63.0.5']}, 'il4': {'known': True, 'tags': ['2.62.0.34']}, 'none': {'known': True, 'tags': []}}, got['changes']
+    assert got['display'] == {'local': 'PL-12', 'latestAliasTag': 'PL-12', 'latestCanon': 'PL-12', 'old': 'PL-12 (2.62.0.34)'}, got['display']
+    assert got['known'] == {'latestAlias': True, 'oldAlias': True, 'canon': True, 'unknown': False, 'dataAlias': False, 'dataCanon': True}
+    assert got['loadAlias']['state'] == 'ready' and got['loadAlias']['sameState'] == 'ready'
+    assert got['loadAlias']['calls'] == ['./versions/2.63.0.5/catalog.json', './versions/2.63.0.5/maneuver.json'], "选别名只加载 canonical 目录（不存在的别名目录不发请求）"
+    assert got['dataViaAlias'] == 30 and got['hasViaAlias'] is True and got['cachedCalls'] == 2
+    assert got['bad']['ok'] is False and got['unknown']['ok'] is False
+    assert got['legacy'] == {'canon': ['2.63.0.13', '2.63.0.12'], 'latest': '2.63.0.13', 'ch': {'known': False, 'tags': ['2.63.0.13', '2.63.0.12']}}, "旧 schema 1 索引必须照常可用"
+
+
+def test_static_app_embeds_schema2_fields_and_sitebuild_passes_them(tmp_path):
+    idx = {'schema': 2, 'generated_utc': 'g', 'latest_tag': '2.63.0.18',
+           'versions': [{'tag': '2.63.0.5', 'generated_utc': 'g1', 'catalog_count': 1, 'computable': 1, 'maneuver_missiles': 1, 'tracks': 1, 'bytes': 10}],
+           'aliases': {'2.63.0.18': '2.63.0.5', '2.63.0.9': '2.63.0.5'},
+           'changes': {'PL-12': ['2.63.0.5', '2.62.0.34'], 'il_python_4': ['2.62.0.33']}}  # 后一个 tag 不在 versions 里：构建期剔掉
+    sitebuild.build_static_app(tmp_path / 'app', source_url=None, versions_index=idx)
+    body = (tmp_path / 'app' / 'versions.js').read_text(encoding='utf-8')
+    got = json.loads(body[len('window.__VERSIONS__ = '):].rstrip(';\n'))
+    assert got['schema'] == 2 and got['latest_tag'] == '2.63.0.18'
+    assert got['aliases'] == {'2.63.0.18': '2.63.0.5', '2.63.0.9': '2.63.0.5'}
+    assert got['changes'] == {'PL-12': ['2.63.0.5'], 'il_python_4': []}, "changes 只留 canonical 版本里的 tag"
+    bad = dict(idx, latest_tag='../evil')
+    with pytest.raises(sitebuild.GateError):
+        sitebuild.build_static_app(tmp_path / 'bad', source_url=None, versions_index=bad)
+    bad2 = dict(idx, aliases={'../x': '2.63.0.5'})
+    with pytest.raises(sitebuild.GateError):
+        sitebuild.build_static_app(tmp_path / 'bad2', source_url=None, versions_index=bad2)
+
+
+def test_app_dialog_filters_to_missiles_changed_versions_only():
+    """源码级契约：弹窗的下拉只列 canonical 版本中「这枚弹在 changes 里出现过的」版本（另保留当前值）。"""
+    js = (STATIC / 'app.js').read_text(encoding='utf-8')
+    assert "var info = poolChangesOf(it.key);" in js
+    assert "var keep = (t === want) || !info.known || changed.indexOf(t) >= 0;" in js
+    assert 'var tags = V ? ((typeof V.canonTags === "function") ? V.canonTags() : V.tags()) : [];' in js
+    assert "function poolCanonTag(tag)" in js and "function poolChangesOf(key)" in js
+    assert "这枚弹的数据实际有变化的历史版本" in js
+    # 实例归一与存档解析都过 poolCanonTag（别名 → canonical）
+    body = js[js.index('function poolNorm(x)'):js.index('function poolKeys(')]
+    assert 't = poolCanonTag(t);' in body
+    unpack = js[js.index('function poolUnpack(s)'):js.index('function poolPack(x)')]
+    assert unpack.count('tag: poolCanonTag(') == 2
 

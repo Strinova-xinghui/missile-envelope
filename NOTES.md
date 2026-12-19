@@ -4299,3 +4299,21 @@ svg 根下 title 数必须为 0，三个测试点各带 1 个 title 且文字含
   重跑 refresh-upstream #49770755382 成功（force，归档幂等 kept）；线上 `maneuver3d.js` 的 sha256 与源码一致，
   真浏览器重验：本地 `PL-12` 为基准（绿、加粗）时最新归档实例 `PL-12@2.63.0.9` 不再是基准（红细线），机动包线同。
 
+
+## 75. 版本只展示实际有变化的（P2.1：内容去重 + 逐弹 changes，2026-12-18）
+
+- 用户反馈（2026-12-17，截图里 `il_python_4` 的 ⓘ 下拉列了全部归档 tag）：「以 python4 为例，这个文件根本没有这么频繁变化，应当只展示实际有变化的版本。同理没变化的版本也没必要存档」。
+  实测线上 16→19 个 tag 里绝大多数是整份数据与前一版完全相同的重复（2.63.0.9/.12/.13/.14/.15/.17/.18/.20/.24/.26 等）；`il_python_4` 只在 2.62.0.33 出现时变过一次。
+- **`scripts/archive_version.py` 重写**（CLI 不变：`--tag <ver> --out <versions>/<ver>`）：
+  - `content_digest(catalog, maneuver, tag)` = sha256 over 规范化后的整份产物：去掉 `generated_utc`、`solver.data_version`、每行 `resource` 的 `upstream/<tag>/` 前缀；missiles/unsupported/unmeasurable 按 key、tracks 按 (key, alt, speed) 排序。
+  - 新 tag 指纹 == 已存 canonical ⇒ `stored=False`：**不建目录**，只写 `aliases[tag]=canonical`、`latest_tag=tag`；指纹不同才写 `versions/<tag>/…`。旧管线遗留的重复目录自动识成别名并 prune（`shutil.rmtree`）。
+  - `versions/index.json` 升 **schema 2**：`latest_tag`（最新见过的上游 tag，可能是别名）、`versions`（只列 canonical，最早出现该内容的 tag，倒序）、`aliases`、`changes`（{弹 key: [它的数据实际有变化的 canonical tag…]}；每次归档从全部 canonical 重算，基线算「首次出现」；被删除的版本不列）。
+  - 幂等：同 tag 内容没变时沿用旧 meta 的 generated_utc；索引除 generated_utc 外全同则沿用旧时间戳 → 反复归档字节不变（force 重跑不会产生无意义 diff）。
+- **sitebuild**：`_versions_payload()` 透传 `latest_tag` / `aliases` / `changes`（校验 tag 形状；`changes` 只留 canonical tag，旧 schema 1 仍按 versions+（无 changes）透传）。内嵌 versions.js 约 9.8 KB（原 ~1.9 KB）。
+- **前端**：
+  - `versionstore.js` 加 `canonTags()/aliases()/canonOf()/changesOf()/latestUpstreamTag()/latestTag()`；`latestTag()` 返回「最新数据」的 canonical（旧 `latest_tag` 是别名时落到 canonical）——`displayName` 对最新上游 tag、最新 canonical 及其别名都显示原名，其它非最新 canonical 加 ` (tag)`。
+  - `load()/status()/desc()/errorOf()/retry()/hasMissile()/resolve()` 都经 `canonKey`：旧存档里的别名 tag（如 2.63.0.18）自动落到 canonical（2.63.0.5）的存档目录与缓存；`app.js` 的 `poolNorm/poolUnpack` 也经 `poolCanonTag` 规范化旧 localStorage。另修：ⓘ 的 onclick 现在传实例对象 `verOpen(it)`（原来传 id 字符串在带 tag 的实例上会丢 tag），且 `verOpen` 接受 id 字符串/对象/裸 key。
+  - 弹窗 `verOpen` 的选项 =「本地数据（当前站内版本）」+ `changesOf(it.key).tags`（只列这枚弹实际有变化的 canonical 版本，倒序；当前已选 tag 即使被筛掉也保留）；desc 写「共 N 个实际有变化的历史版本」。旧 schema 1 索引（`changesOf.known=false`）退回列出全部 canonical。
+  - 例：`il_python_4` → 本地 + `2.62.0.33` 一项；`PL-12` → 2.58.0.35 / 2.56.0.46 / 2.55.1.121；`MICA` → 2.61.0.65 / 2.58.0.35 / 2.56.0.46 / 2.55.1.121；没变过的弹不列历史版本。
+- **验证**：`tests/test_version_select.py` 增 5 项（16 项全过）：archive 去重（同内容别名不建目录、只改一个弹只记它、基线、幂等字节相同）；旧重复目录 prune；loader schema2（canonical/alias/changes、别名 load 只打 canonical URL、旧 schema1 回退）；sitebuild 透传与坏 tag 拒绝；dialog 过滤源码契约。本地 playwright 真浏览器（用 19 版重放出的 8 canonical 目录构建站点）：PL-12 下拉 4 项、MICA 5 项、cn_pl10 2 项；保存 2.58.0.35 正常加载；点 ⓘ 归档实例正常；旧 localStorage `2.63.0.18` 读入变 canonical `2.63.0.5` 且显示原名；资源请求只打 canonical 目录。
+- **线上重放**（19 个 tag）：canonical 8 个（2.55.1.121 / 2.56.0.46 / 2.58.0.35 / 2.61.0.65 / 2.62.0.25 / 2.62.0.33 / 2.62.0.34 / 2.63.0.5，共 29.3 MB，原 19 个目录 ~73 MB）；11 个别名（2.62.0.35→2.62.0.34 等；2.63.0.9/.12/.13/.14/.15/.17/.18/.20/.24/.26→2.63.0.5）。`il_python_4` changes=['2.62.0.33']。

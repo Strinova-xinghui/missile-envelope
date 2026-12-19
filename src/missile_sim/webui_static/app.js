@@ -89,9 +89,25 @@ function poolNorm(x) {
   if (typeof x === "object" && x.key !== undefined && x.key !== null) {
     var t = x.tag;
     if (t === undefined || t === null || t === "" || t === "local") { t = null; } else { t = String(t); }
+    if (t) { t = poolCanonTag(t); }
     return {key: String(x.key), tag: t};
   }
   return null;
+}
+// 内容去重（P2.1）：存档里只存 canonical 版本 tag；旧的别名 tag（与某个 canonical 版本内容相同）一律落到 canonical。
+// 这样「同一个数据只存一份、只显示一个版本」；旧存档里写了别名的，读进来就自动并到对应 canonical。
+function poolCanonTag(tag) {
+  var t = String(tag || "");
+  if (!t) { return ""; }
+  var V = poolVS();
+  if (V && typeof V.canonOf === "function") { var c = V.canonOf(t); if (c) { return c; } }
+  return t;
+}
+// 某枚弹实际有变化的 canonical 版本（从新到旧）；known=false 表示索引没有逐弹记录（旧 schema），只能全部列出。
+function poolChangesOf(key) {
+  var V = poolVS();
+  if (V && typeof V.changesOf === "function") { return V.changesOf(key); }
+  return {known: false, tags: []};
 }
 function poolKeys(list) {
   var out = [];
@@ -112,7 +128,9 @@ function poolInstName(x) {
   if (!it) { return ""; }
   var m = poolEntryOf(it.key);
   var base = m ? poolRowName(m) : String(it.key);
+  var V = poolVS();
   if (!it.tag || it.tag === poolLatestTag()) { return base; }
+  if (V && typeof V.isLatest === "function" && V.isLatest(it.tag)) { return base; }
   return base + " (" + it.tag + ")";
 }
 // 实例在左栏卡片下面的那行小字：本地数据不写；归档版本显示版本号与加载状态（加载中/已加载/回退本地）。
@@ -163,12 +181,12 @@ function poolUnpack(s) {
   var at = raw.lastIndexOf("@:");
   if (at > 0 && raw.indexOf("@") === at) {
     var k1 = raw.slice(0, at), t1 = raw.slice(at + 2);
-    if (known[k1]) { return {key: k1, tag: t1}; }
+    if (known[k1]) { return {key: k1, tag: poolCanonTag(t1)}; }
   }
   at = raw.lastIndexOf("@");
   if (at > 0 && raw.indexOf("@") === at) {
     var k2 = raw.slice(0, at), t2 = raw.slice(at + 1);
-    if (known[k2]) { return {key: k2, tag: t2}; }
+    if (known[k2]) { return {key: k2, tag: poolCanonTag(t2)}; }
   }
   return {key: raw, tag: null};
 }
@@ -439,7 +457,7 @@ function poolPicked() {
     info.setAttribute("aria-label", "导弹信息：" + (m ? poolRowName(m) : String(it.key)));
     setText(info, "i");
     info.title = "导弹信息 · 数据版本";
-    info.onclick = function () { verOpen(k); };
+    info.onclick = function () { verOpen(it); };
     line.appendChild(info);
     card.appendChild(line);
     var stt = poolVerText(it);
@@ -676,9 +694,9 @@ function verOptionLabel(row, key) {
 }
 function verOpen(id) {
   if (!VER.built) { poolMountDialog(); }
-  var it = poolNorm(poolNorm(id) ? id : String(id));
+  // 传进来的可能是实例对象、实例 id 字符串（"PL-12@2.58.0.35" / "PL-12@:2.58.0.35"）或裸 key（本地实例）。
+  var it = poolNorm((typeof id === "string") ? poolUnpack(id) : id);
   if (!it) { return; }
-  // 传进来的可能是实例对象或 id 字符串；也允许传 key（默认本地实例）
   VER.inst = it;
   VER.lastFocus = (typeof document !== "undefined" && document.activeElement) || null;
   var nm = poolInstName(it);
@@ -690,10 +708,21 @@ function verOpen(id) {
   setText(o0, "本地数据（当前站内版本）");
   sel.appendChild(o0);
   var V = poolVS();
-  var tags = V ? V.tags() : [];
+  // 内容去重（P2.1，用户口径「只展示实际有变化的版本」）：
+  //   · 版本清单只用 canonical（真正存了数据的）版本；
+  //   · 对这枚弹，只列它在 changes[key] 里出现过的版本（= 它的数据真的变过的版本），
+  //     没变化的版本数据与前一版完全相同，列出来没有意义；
+  //   · 旧 schema 1 索引没有逐弹变化记录（changesOf.known=false）⇒ 退回列出全部 canonical 版本；
+  //   · 当前选中的版本即使在筛掉的集合里也保留（让用户看得见自己选的是什么）。
+  var tags = V ? ((typeof V.canonTags === "function") ? V.canonTags() : V.tags()) : [];
+  var info = poolChangesOf(it.key);
+  var changed = info.tags || [];
   var want = it.tag || "";
   var present = (want === "");
+  var shown = [];
   tags.forEach(function (t) {
+    var keep = (t === want) || !info.known || changed.indexOf(t) >= 0;
+    if (!keep) { return; }
     if (t === want) { present = true; }
     var miss = verOptionMissing(t, it.key);
     var o = document.createElement("option");
@@ -701,7 +730,16 @@ function verOpen(id) {
     setText(o, verOptionLabel({tag: t}, it.key));
     if (miss) { o.disabled = true; }
     sel.appendChild(o);
+    shown.push(t);
   });
+  if (VER.desc) {
+    if (info.known) {
+      VER.desc.textContent = "本地数据 = 随页面内嵌的当前版本；其他版本 = 这枚弹的数据实际有变化的历史版本（共 "
+        + changed.length + " 个；数据没变的版本不重复列，打开后按需从本站加载，首次需要一点时间）。";
+    } else {
+      VER.desc.textContent = "本地数据 = 随页面内嵌的当前版本；其他版本 = 站点上归档的历史版本（打开后按需从本站加载，首次需要一点时间）。";
+    }
+  }
   if (want && !present) {
     // 存档里的版本已不在索引（或从未归档）：保留选项并注明，不让它静默变成别的版本
     var om = document.createElement("option");
