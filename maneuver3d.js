@@ -284,6 +284,19 @@
    * 这里按实际输入取四个角点做双线性插值。实测残差：高度步长 1000 m + 初速档 200..600 下，
    * 与真解的最大偏差 ≤ 3.6% 半径（图上 1~5 像素）。参数与实测见 docs/MANEUVER-ENVELOPE.md §8。
    */
+  /* 每枚弹的机动延迟 delay_s（来自同一份产物的 missiles[]；缺字段/旧产物按 0 处理，不猜）。 */
+  M.delayFor = function (data, key) {
+    var list = (data && data.missiles) || [];
+    var want = String(key);
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      if (m && String(m.key) === want) {
+        var v = +m.delay_s;
+        return (isFinite(v) && v > 0) ? v : 0;
+      }
+    }
+    return 0;
+  };
   M.trackFor = function (data, key, altM, speedMs) {
     var d = data || {};
     var alts = (d.track_alt_m || []).map(Number).filter(function (a) { return isFinite(a); })
@@ -346,9 +359,74 @@
       n_cmd: c00.n_cmd,
       peak_n_g: isFinite(peak) ? peak : null,
       radius_m: zmax, left: left,
+      delay_s: M.delayFor(d, key),
+      t_end_s: (isFinite(+c00.t_end_s) ? +c00.t_end_s
+                : (isFinite(+d.track_duration_s) ? +d.track_duration_s : null)),
       interpolated: (Math.abs(fx) > 1e-9 || Math.abs(fy) > 1e-9),
       clamped: (ab.clamped || vb.clamped)
     };
+  };
+
+  /* ============================================================ ③b 开始机动（延迟结束）标点
+   * 用户口径（2026-12-27）：「添加标点展示开始机动也就是考虑机动延迟后的时间和位置」。
+   * 沙盒里的延迟 = 内核 blk 的 warmUpTime（+ timeOut）；延迟期间 guide() 回零、只靠引擎/气动/积分直飞。
+   * t = delay_s 是「满过载指令开始」的时刻（不另造经验值），位置由该弹的俯视轨迹按时间线性插值得到。
+   *
+   * 这两条是纯几何（node 探针可测）；不跑物理、不改轨迹数据。
+   */
+  M.startPoint = function (track) {
+    if (!track || !track.left || track.left.length < 2) { return null; }
+    var pts = track.left, last = pts.length - 1;
+    var dur = +track.t_end_s;
+    if (!isFinite(dur) || dur <= 0) { dur = last; }
+    var delay = +track.delay_s;
+    if (!isFinite(delay) || delay < 0) { delay = 0; }
+    var u = Math.min(1, Math.max(0, delay / dur)) * last;
+    var i = Math.floor(u), f = u - i;
+    var a = pts[i], b = pts[Math.min(last, i + 1)];
+    if (!a || !b) { return null; }
+    var x = (+a[0]) + ((+b[0]) - (+a[0])) * f;
+    var z = (+a[1]) + ((+b[1]) - (+a[1])) * f;
+    if (!isFinite(x) || !isFinite(z)) { return null; }
+    return { t_s: delay, x: x, z: z, index: u, duration_s: dur };
+  };
+  /* 从起点截到 tEnd（含端点线性插值）；局部放大图用它画「发射→开始机动→刚转弯」这一段。 */
+  M.trackSlice = function (track, tEnd, durationS) {
+    if (!track || !track.left || !track.left.length) { return []; }
+    var pts = track.left, last = pts.length - 1;
+    var dur = +track.t_end_s;
+    if (!isFinite(dur) || dur <= 0) { dur = +(durationS); }
+    if (!isFinite(dur) || dur <= 0) { dur = last; }
+    var t = +tEnd;
+    if (!isFinite(t) || t <= 0) { return [pts[0]]; }
+    var u = Math.min(1, t / dur) * last;
+    if (u >= last) { return pts.slice(); }
+    var i = Math.floor(u), f = u - i, out = [];
+    for (var j = 0; j <= i; j++) { out.push(pts[j]); }
+    if (f > 1e-9) {
+      var a = pts[i], b = pts[i + 1];
+      out.push([(+a[0]) + ((+b[0]) - (+a[0])) * f,
+                (+a[1]) + ((+b[1]) - (+a[1])) * f]);
+    }
+    return out;
+  };
+
+  /* 右下角局部放大图的布局：固定在主画区右下角、不随主图缩放漂移。
+   * 用户口径「在轨迹最不容易到达的右下角放这些位置的局部放大图」。
+   * （左转轨迹 x 大时 z 已升得很高，右下本来就空；inset 背景是不透明卡片色。） */
+  M.INSET = { w: 252, h: 184, margin: 12, left: 30, right: 8, top: 22, bottom: 24 };
+  M.insetRectOf = function (rect, opt) {
+    var r = rect || M.rectOf(M.VIEW);
+    var w = Math.min((opt && opt.w) || M.INSET.w, Math.max(140, r.w - 24));
+    var h = Math.min((opt && opt.h) || M.INSET.h, Math.max(120, r.h - 24));
+    return { x: r.x + r.w - w - M.INSET.margin,
+             y: r.y + r.h - h - M.INSET.margin, w: w, h: h };
+  };
+  M.insetInnerOf = function (box) {
+    var s = M.INSET;
+    return { x: box.x + s.left, y: box.y + s.top,
+             w: Math.max(60, box.w - s.left - s.right),
+             h: Math.max(50, box.h - s.top - s.bottom) };
   };
 
   /* 右侧轨迹 = 左侧关于 x 轴的镜像 (x, -z)。
@@ -538,7 +616,7 @@
     el(svg, 'circle', { cx: o.x, cy: o.y, r: 3.6, fill: 'none', stroke: st.axis,
                         'stroke-width': 1.2 });
     el(svg, 'circle', { cx: o.x, cy: o.y, r: 1.2, fill: st.axis, stroke: 'none' });
-    el(svg, 'text', { x: o.x + 8, y: o.y - 6, 'text-anchor': 'start', fill: st.text,
+    el(svg, 'text', { x: o.x + 8, y: o.y + 14, 'text-anchor': 'start', fill: st.text,
                       'font-size': 9.5 }, '发射点 (0, 0)');
   }
 
@@ -551,7 +629,110 @@
        '左转轨迹（右转与它对称，未画）');
     el(g, 'text', { x: x + 30, y: y + 16, fill: st.text, 'font-size': 9 },
        '多弹多色，末端标 key 与峰值过载；基准弹加粗');
+    el(g, 'text', { x: x + 30, y: y + 31, fill: st.text, 'font-size': 9 },
+       '◇ 开始机动 = 延迟结束（t = delay_s）；右下角是这些位置的局部放大');
     return g;
+  }
+
+  /* 开始机动标点的实际落笔：空心菱形（基准弹加粗）+ 小实心圆心。
+   * 整个 g 带 <title>，悬停即可看到该弹的 t 与 (x, z)；同时给 node 探针提供 data-start-*。 */
+  function drawStartMark(parent, p, color, isBase, t, sp, where) {
+    var h = isBase ? 4.4 : 3.3;
+    var g = el(parent, 'g', {
+      'class': 'm3d-startmark', 'data-where': where,
+      'data-key': String(t.key), 'data-inst': String(t.inst || t.key),
+      'data-start-t': fmt(sp.t_s, 4), 'data-start-x': fmt(sp.x, 2),
+      'data-start-z': fmt(sp.z, 2)
+    });
+    el(g, 'title', {},
+       String(t.label || t.inst || t.key) + ' · 开始机动：t = ' + fmt(sp.t_s, 2) +
+       ' s · x = ' + fmt(Math.round(sp.x), 0) + ' m，z = ' + fmt(Math.round(sp.z), 0) + ' m');
+    el(g, 'polygon', {
+      points: fmt(p.x, 2) + ',' + fmt(p.y - h, 2) + ' ' +
+              fmt(p.x + h, 2) + ',' + fmt(p.y, 2) + ' ' +
+              fmt(p.x, 2) + ',' + fmt(p.y + h, 2) + ' ' +
+              fmt(p.x - h, 2) + ',' + fmt(p.y, 2),
+      fill: 'none', stroke: color, 'stroke-width': isBase ? 1.9 : 1.35,
+      'stroke-linejoin': 'round'
+    });
+    el(g, 'circle', { cx: fmt(p.x, 2), cy: fmt(p.y, 2), r: isBase ? 1.25 : 0.9,
+                      fill: color, stroke: 'none' });
+    return g;
+  }
+  M.drawStartMark = drawStartMark;
+
+  function drawStartMarks(layer, fit, picked, colorOf, baseIdx, where) {
+    var n = 0;
+    picked.forEach(function (t, i) {
+      var sp = t.start || (t.start = M.startPoint(t));
+      if (!sp) { return; }
+      var p = M.projectPoint(fit, sp.x, sp.z);
+      drawStartMark(layer, p, colorOf(t, i), i === baseIdx, t, sp, where);
+      n += 1;
+    });
+    return n;
+  }
+
+  /* 右下角局部放大：把「发射点 → 开始机动 → 之后一小段」单独等比例放大。
+   * 主图等比缩放，局部窗仍 x/z 共用一个比例（不把圆弧拉歪）；窗口固定在图框内右下角。 */
+  function drawInset(svg, rect, picked, colorOf, baseIdx, st, payload) {
+    if (!picked.length) { return null; }
+    var box = M.insetRectOf(rect), inner = M.insetInnerOf(box);
+    var dur = +(payload && payload.track_duration_s);
+    if (!isFinite(dur) || dur <= 0) {
+      dur = 0;
+      picked.forEach(function (t) { var e = +t.t_end_s; if (isFinite(e) && e > dur) { dur = e; } });
+    }
+    if (!isFinite(dur) || dur <= 0) { dur = 9.0; }
+    var dmax = 0;
+    picked.forEach(function (t) { var sp = t.start || (t.start = M.startPoint(t)); if (sp && sp.t_s > dmax) { dmax = sp.t_s; } });
+    var tCut = Math.min(dur, dmax + 1.35);
+    var slices = [], items = [];
+    picked.forEach(function (t, i) {
+      var sl = M.trackSlice(t, tCut, dur);
+      if (!sl.length) { return; }
+      slices.push({ t: t, i: i, pts: sl });
+      sl.forEach(function (p) { items.push(p); });
+    });
+    if (!items.length) { return null; }
+    var ifit = M.fitPoints(items, inner, { fit: 0.90 });
+    var defs = el(svg, 'defs', {});
+    var cp = el(defs, 'clipPath', { id: 'm3d-inset-clip' });
+    el(cp, 'rect', { x: inner.x, y: inner.y, width: inner.w, height: inner.h });
+    var g = el(svg, 'g', { 'class': 'm3d-inset' });
+    el(g, 'rect', { 'class': 'm3d-inset-bg', x: box.x, y: box.y, width: box.w, height: box.h, rx: 4 });
+    el(g, 'text', { x: box.x + 8, y: box.y + 15, fill: st.text, 'font-size': 10.5, 'font-weight': 'bold' },
+       '开始机动位置（局部放大）');
+    el(g, 'rect', { x: inner.x, y: inner.y, width: inner.w, height: inner.h, fill: 'none',
+                    stroke: st.grid_major, 'stroke-width': 0.8 });
+    var ig = el(g, 'g', { 'clip-path': 'url(#m3d-inset-clip)' });
+    var oo = M.projectPoint(ifit, 0, 0);
+    el(ig, 'line', { x1: inner.x, y1: oo.y, x2: inner.x + inner.w, y2: oo.y,
+                     stroke: st.grid_minor, 'stroke-width': 0.7, 'stroke-dasharray': '2 3' });
+    el(ig, 'circle', { cx: oo.x, cy: oo.y, r: 2.2, fill: 'none', stroke: st.axis, 'stroke-width': 0.9 });
+    slices.forEach(function (s) {
+      var color = colorOf(s.t, s.i);
+      el(ig, 'path', {
+        d: M.pathOf(ifit, s.pts), fill: 'none', stroke: color,
+        'stroke-width': s.i === baseIdx ? 1.9 : 1.25,
+        'stroke-linejoin': 'round', 'stroke-linecap': 'round'
+      });
+    });
+    drawStartMarks(ig, ifit, picked, colorOf, baseIdx, 'inset');
+    var maxX = ifit.maxX;
+    var stepX = M.niceStep(maxX, 4);
+    for (var v = 0; v <= maxX + 1e-6; v += stepX) {
+      var pp = M.projectPoint(ifit, v, 0);
+      if (pp.x < inner.x - 0.01 || pp.x > inner.x + inner.w + 0.01) { continue; }
+      el(g, 'line', { x1: pp.x, y1: inner.y + inner.h, x2: pp.x, y2: inner.y + inner.h + 3,
+                      stroke: st.axis, 'stroke-width': 0.7 });
+      el(g, 'text', { x: pp.x, y: inner.y + inner.h + 11.5, 'text-anchor': 'middle',
+                      fill: st.text, 'font-size': 8.4 }, M.kmLabel(v));
+    }
+    el(g, 'text', { x: box.x + 6, y: inner.y + 10, fill: st.text, 'font-size': 8.0 }, 'z↑');
+    el(g, 'text', { x: box.x + 8, y: box.y + box.h - 3, fill: st.text, 'font-size': 8.0 },
+       'x / z 同比例 · 单位 m · 悬停菱形看 t 与 (x, z)');
+    return { rect: box, inner: inner, t_cut_s: tCut, fit: ifit };
   }
 
   function drawHint(svg, rect, st, lines, centre) {
@@ -679,9 +860,17 @@
         if (id === baseKeyS) { return true; }
         return (!t.tag && String(t.key) === baseKeyS);
       }
+      function colorOf(t, i) {
+        return isBaseOf(t) ? st.base_color : (pal[t.inst] || M.seriesColor(st.series_base, i, picked.length));
+      }
+      var baseIdx = -1;
+      picked.forEach(function (t, i) {
+        if (isBaseOf(t)) { baseIdx = i; }
+        t.start = M.startPoint(t);       // 延迟结束的时刻 / 位置（插值到采样点之间）
+      });
       picked.forEach(function (t, i) {
         if (isBaseOf(t)) { return; }          // 基准弹压最上层，第二轮画
-        var color = pal[t.inst] || M.seriesColor(st.series_base, i, picked.length);
+        var color = colorOf(t, i);
         var g = el(layer, 'g', { 'class': 'm3d-track', 'data-key': String(t.key), 'data-inst': String(t.inst || t.key) });
         // ⚠ 2026-11-25 用户口径：**只留左转一半**。右转那条与它严格对称，
         //   画出来只是把图拉宽一倍、反而看不清。对称性仍在数据层保留（tab_test 盯着）。
@@ -692,6 +881,7 @@
         var g2 = el(layer, 'g', { 'class': 'm3d-track m3d-base', 'data-key': String(t.key), 'data-inst': String(t.inst || t.key) });
         el(g2, 'path', pathAttrs(fit, t.left, st.base_color, 3.1, false));
       });
+      drawStartMarks(layer, fit, picked, colorOf, baseIdx, 'main');
       drawLaunch(layer, fit, st);
 
       el(svg, 'rect', { x: rect.x, y: rect.y, width: rect.w, height: rect.h, fill: 'none',
@@ -702,11 +892,10 @@
          抬头、轴题、图例属于「版式」，本来就在框线外面（标题在上、轴题在下），不能一起裁。 */
       var plotted = el(svg, 'g', { 'class': 'm3d-labels-plot',
                                    'clip-path': 'url(#m3d-clip)' });
-      var items = [], baseIdx = -1;
+      var items = [];
       picked.forEach(function (t, i) {
         var isBase = isBaseOf(t);
-        if (isBase) { baseIdx = i; }
-        var color = isBase ? st.base_color : (pal[t.inst] || M.seriesColor(st.series_base, i, picked.length));
+        var color = colorOf(t, i);
         var e = lastPoint(t.left);
         items.push({ key: String(t.inst || t.key),
                      label: String(t.label || t.key) + (isBase ? '（基准）' : ''),
@@ -717,6 +906,10 @@
                      color: color });
       });
       drawEnd(plotted, fit, rect, items, st, baseIdx);
+      var insetInfo = drawInset(svg, rect, picked, colorOf, baseIdx, st, payload);
+      if (insetInfo) {
+        out.inset = { rect: insetInfo.rect, inner: insetInfo.inner, t_cut_s: insetInfo.t_cut_s };
+      }
       drawLegend(labels, rect, st);
 
       // 抬头 + 高度档
