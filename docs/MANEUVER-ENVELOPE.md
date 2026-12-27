@@ -436,3 +436,61 @@ Derby 的 n（31.0 G）确实中规中矩（和 120C 的 30.7 基本并列），
 ⇒ 结论与后续（**准稳态理论 + 声明状态**、与沙盒对齐的口径、三条可选路线、闭式理论对拍数字）
 写在 `docs/MANEUVER-THEORY-VS-MEASURED.md`，复现脚本 `spikes/maneuver_theory_audit.py`。
 本节不改代码，只记录"为什么现在这张图的名字与它画的量不一致"。
+
+
+## 15. 2026-12-27：开始机动标点 + 右下角局部放大（含 9X / R-73 / R-74 分段 PID 观察）
+
+用户口径（2026-12-27）：在机动沙盒图上「添加标点展示开始机动也就是考虑机动延迟后的时间和位置；
+并在轨迹最不容易到达的右下角放这些位置的局部放大图」。随后更正观察：**游戏实测 9X / R-73 / R-74
+这类多段 PID 会先较为直飞一段距离再猛回头，而我们的网站基本看不出**，需要排查是我们的机动延迟还是
+分段 PID 口径有问题。
+
+### 15.1 实现（只改前端，不改数据层/内核物理；不重算 `results/maneuver_envelope.json`）
+
+- `maneuver3d.js` 新增纯几何函数（node 探针逐值钉住）：
+  - `M.delayFor(data, key)`：从同一份 payload 的 `missiles[]` 读该弹的 `delay_s`（缺字段/旧产物按 0，不猜）；
+  - `M.trackFor()` 返回结果补上 `delay_s` 与 `t_end_s`（原先这两个字段在返回对象里丢了）；
+  - `M.startPoint(track)`：按 `delay_s / t_end_s` 的时间比例在 `left` 采样点之间**线性插值**，返回
+    `{t_s, x, z, index, duration_s}`。轨迹 9 s 共 61 点（0.15 s/点），delay=0.3 s 正好落在采样点；
+    delay=1.0 s 落在 0.90/1.05 s 之间，所以必须插值而不是取最近点（9X 得 x≈369.3 m 而不是 391 m）；
+  - `M.trackSlice(track, tEnd, durationS)`：从发射点截到 tEnd（含端点插值），用于局部放大只画初始段；
+  - `M.insetRectOf(rect)` / `M.insetInnerOf(box)`：固定在主画区右下角、离右/下边 12 px 的 inset 盒（252×184）；
+    主图缩放时 inset 不跟着动。
+- 主图：每条已选轨迹在开始机动位置画空心菱形 + 实心小圆心（`g.m3d-startmark`，基准弹菱形更大/线更粗），
+  `data-start-t/x/z` 与 `<title>` 写「开始机动：t = … s · x = … m，z = … m」；悬停即可看到每枚弹的时间与位置。
+  `drawLaunch` 的「发射点 (0, 0)」挪到轴线下方，避免挡住 z=0 处的开始机动标点。
+- 右下角局部放大图（`drawInset`，`g.m3d-inset`）：不透明卡片底（`app.css` 的 `.m3d-inset-bg` 用 `var(--card)` / `var(--line)`，
+  不新增色值）；画 x/z 等比例的局部坐标系（`M.fitPoints` 同一个 s）与 x 轴刻度；局部轨迹 = 发射到
+  `min(track_duration_s, max(delay_s) + 1.35 s)` 的各弹 slice，标点同主图（`data-where=inset`）。
+  图例加一行「◇ 开始机动 = 延迟结束（t = delay_s）；右下角是这些位置的局部放大」；html 副标题与 app.js 的 `man3notes` 同步更新。
+  ⚠ inset 是固定叠加在右下角的：用户口径就是放在轨迹最少到达的角落；只选少数弹时，个别大半径弧段的下半部可能被它盖住。
+- 不改 `results/maneuver_envelope.json` 的 schema/字段：`delay_s` 已经在 `missiles[]`，时间由 `t_end_s` 与 `left.length`
+  推得（61 点/9 s）。因此不用等全量重算，现有/归档版本数据直接可用。
+
+### 15.2 对「游戏先直飞再猛回头、网站看不出」的复核
+
+- 拉取线上当前 payload（`maneuver.js` 的 solver.data_version = **2.63.0.47**，184 型 / 4900 条轨迹）核对：
+  - 9X `us_aim9x_block_2_sidewinder`、R-73、R-74M、R-74M2 的 `delay_s` 都是 **1.0 s**；PL-12 / MICA 是 **0.3 s**；
+    `il_python_4` 1.2 s、`il_python_3` 1.5 s、`uk_aim132_asraam` 1.2 s、`su_pl5e2` 1.5 s。
+  - 在 11 km / 300 m/s 的网格点：9X 的 `delay_s` 完全落在 (369.3 m, 0)；z 到 1.20 s 仍为 0，1.35 s 为 4 m、
+    1.50 s 为 11 m、1.80 s 为 40 m、2.10 s 为 87 m；R-73 delay 点 (373.0, 0)，R-74M2 (363.7, 0)。
+    PL-12 delay 点 (98.0, 0)，0.60 s z=1 m、0.90 s z=10 m。
+  - 也就是说**网站的数据里本来就有「先直飞再拉起」**：9X/R-73/R-74 在 11 km/300 m/s 下要先直飞约 1.0–1.2 s
+    （370–460 m）才开始出现可辨的横向位移；此前主图横向跨约 5 km，这一段只占 ~10 px，肉眼自然看不出。
+    新加的 inset 把前 ~2.8 s 的局部单独放大，正好把这段直飞和随后快速抬头展示出来。
+- 用内核实跑 9X（2.62.0.21，11 km/300 m/s，逐 0.05 s 读 `trajectory_normal_g`）对照「有延迟」与「无延迟」：
+  - delay=1.0 s：t≤1.00 s 法向过载 ~0.8–1.0 G（直飞）；1.10 s 2.6 G → 1.15 s 8.4 G → 1.20 s 13.1 G →
+    1.25 s 17.8 G → 1.30 s 20.8 G，随后在 ~20.5 G 附近；
+  - delay=0：0.20 s 已 6.9 G、0.30 s 13.6 G、0.40 s 15.1 G（z 已 3.1 m），没有直飞平台。
+  ⇒ **「先直飞再猛回头」主要是当前沙盒的 `delay_s` 造成的**；这个 1.0 s 来自 `guidance.warmUpTime=1.0`（9X/R-73/R-74 的 blk），
+  不是分段 PID 独自制造出来的。
+- 分段 PID 的现状（`vendor/wt-missile/wt_missile.py` 未改）：这批弹的 `guidanceAutopilot` 有 `pid0..pid3` 时间表
+  （2.62.0.21 上 9X：0.8 s / 1.5 s / 5.25 s / 5.3 s 四段；R-73 与 R-74M：0.8 / 1.5 / 4.8 / 4.9 s；R-74M2 末段 6.25 s），
+  `Controller.pid()` 用 `_interp(table, age)` 在线性插值各段 `prop/intg/diff/intgLim`。沙盒的 `max_turn_class`
+  只覆盖 `guide()`：延迟期间 `request=0` 且直接 `return zeros(2)`，延迟后 `request` 给满侧向过载并调用同一个
+  `self.controller.pid(...)` —— 所以内核的分段 PID 增益仍按 age 生效。
+  ⚠ 本轮没有改动延迟公式（`warmUpTime + timeOut`，2026-11-25 口径）或 PID 插值口径；如果后续排查确认这两者之一要改，
+  改 `maneuver.py`/内核后重新生成轨迹即可，前端的开始机动标点/inset 会自动读取新的 `delay_s` 与 `left`，不需要再改。
+- 判据：`tests/test_maneuver.py` 新增 3 项（`...start_point_and_inset_math` 逐值验插值/slice/inset 右下象限；
+  `...renders_start_markers_and_lower_right_inset` 用真 DOM 桩验主图 3 个标点、inset 内 3 个标点、3 条局部轨迹、
+  位置/标题、zoom 后 inset 不动；`...page_copy_documents_delay_markers_and_staged_pid` 锁文案与导出函数）。

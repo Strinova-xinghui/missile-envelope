@@ -569,6 +569,8 @@ CSSEOF && wc -l .tmp_css2.txt
 /* 沙盒可缩放：光标提示能拖能滚；拖拽时不选中文字。 */
 #man3host{cursor:grab;user-select:none;touch-action:none}
 #man3host:active{cursor:grabbing}
+/* 机动沙盒右下角的开始机动局部放大：不透明卡片底，盖住主图空白角而不是混成一团。 */
+.m3d-inset-bg{fill:var(--card);stroke:var(--line);stroke-width:1}
 .altpick select{padding:3px 6px;border:1px solid var(--line);border-radius:4px;
   background:var(--card);color:var(--fg);font:inherit;font-size:11px}
 /* 三块机动图的宿主高度（与两张平面图同一量级，避免大幅空白） */

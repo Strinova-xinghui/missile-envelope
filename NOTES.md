@@ -4321,3 +4321,18 @@ svg 根下 title 数必须为 0，三个测试点各带 1 个 title 且文字含
   gh-pages 的 `versions/` 从 19 个 tag 目录收敛为 **8 个 canonical**（11 个别名只在 `versions/index.json` 的 aliases 里），线上索引 schema 2、9875 B；
   `versions.js`/`versions.json` 与线上 `versions/index.json` 逐字段相等（latest_tag=2.63.0.26）；被删的旧目录（如 2.63.0.26）返回 404，canonical 2.63.0.5 仍 200；
   线上 `app.js` sha 前 8 位 `833957e3`、`versionstore.js` `d8d35bcb`（均为新版）。真浏览器打线上站点：`il_python_4` 的 ⓘ 下拉只剩「本地数据（当前站内版本）」+「数据版本 2.62.0.33」（desc 写「共 1 个实际有变化的历史版本」），保存后读到归档并画出 `il_python_4 (2.62.0.33)` 点；PL-12 下拉只剩 2.58.0.35 / 2.56.0.46 / 2.55.1.121。
+
+## 76. 机动沙盒：开始机动标点 + 右下局部放大；9X/R-73/R-74 延迟与分段 PID 复核（2026-12-27）
+
+- 用户新任务（2026-12-27）：「机动沙盒这张图添加标点展示开始机动也就是考虑机动延迟后的时间和位置。并在轨迹最不容易到达的右下角放这些位置的局部放大图。同时 9X、R73、R74 这类多段 PID 的我游戏实测会先较为直飞一段距离再猛回头，疑似为分段 PID 影响。」随后更正：游戏实测有直飞猛回头，而网站基本看不出，正在排查是我们的机动延迟还是分段 PID 做错了。
+- **实现（只改前端 + 文档/测试，不重算 results，不改内核物理）**：
+  - `maneuver3d.js`：`M.delayFor()` 从 payload 的 `missiles[]` 读 `delay_s`（`trackFor` 补回 `delay_s`、`t_end_s`）；`M.startPoint(track)` 按 `delay_s / t_end_s` 在 `left` 采样点间线性插值（9 s / 61 点，0.15 s/点；delay=1.0 s 得 x≈369.3 m 而非取最近点 391 m）；`M.trackSlice` 截初始段；`M.insetRectOf/insetInnerOf` 固定右下角。
+  - 每条已选轨迹在开始机动点画空心菱形 + 实心圆心（基准加大加粗），`<title>`/`data-start-t/x/z` 写时间与 (x,z)；`drawLaunch` 文字移到轴线下避免盖住 z=0 标点。
+  - 右下角局部放大图（252×184，距右/下 12 px，卡片不透明底来自 CSS 变量）：x/z 同比例（`fitPoints` 一个 s）、只画每枚弹从发射到 `min(track_duration_s, max(delay_s)+1.35 s)` 的 slice，带自身坐标刻度与同样标点；主图缩放时 inset 不漂移（node 探针钉住）。图例/读图说明/index.html 副标题更新；`.m3d-inset-bg` 用 `var(--card)`/`var(--line)`（不新增色值）。
+  - `index.html` 副标题加「◇ 开始机动（延迟结束）· 右下为局部放大」；读图说明写清 `t = delay_s = warmUpTime + timeOut`、位置插值、悬停读 t/x/z；点明 9X/R-73/R-74 的 `warmUpTime=1.0 s` 与分段 PID 情况。
+- **「网站看不出」复核（线上 payload 2.63.0.47 + 本地 2.62.0.21 内核实跑）**：
+  - 线上 9X/R-73/R-74M/R-74M2 的 `delay_s` 都是 1.0 s（PL-12/MICA 0.3 s）；11 km/300 m/s 网格点 9X 延迟点 (369.3 m, 0)，z 到 1.20 s 还是 0、1.35 s 才 4 m、1.5 s 11 m、2.1 s 87 m；R-73 (373.0, 0)、R-74M2 (363.7, 0)。数据里本来就有直飞段，只是主图 5 km 横跨下 ~1 s 只有 ~10 px，远看不出。
+  - 内核实跑 9X（有延迟 1.0 s vs delay=0）：有延迟时法向过载 t≤1.0 s 为 ~0.8–1.0 G，1.10 s 2.6 G → 1.15 s 8.4 → 1.20 s 13.1 → 1.25 s 17.8 → 1.30 s 20.8 G；delay=0 时 0.4 s 已 15.1 G（z 3.1 m）没有直飞平台。⇒ 先直飞后猛拉主要来自当前 `delay_s`（warmUpTime=1.0），不是分段 PID 独自制造。
+  - 分段 PID：这批弹确实有 `guidanceAutopilot.pid0..pid3` 时间表（2.62.0.21：9X 0.8/1.5/5.25/5.3 s；R-73/R-74M 0.8/1.5/4.8/4.9 s；R-74M2 末段 6.25/6.3 s）；内核 `Controller.pid()` 用 `_interp` 随 age 线性插值 `prop/intg/diff/intgLim`，沙盒 `max_turn_class` 延迟结束后调用的就是这个同一个 controller.pid（PID 未被绕过）。本轮**未改**延迟公式与 PID 插值（若后续排查确认口径要改，改数据层/内核重算后标点与 inset 自动跟随，无需再改前端）。
+- **判据**：`tests/test_maneuver.py` 新增 3 项（`test_maneuver_start_point_and_inset_math`、`test_maneuver3d_renders_start_markers_and_lower_right_inset`、`test_maneuver_page_copy_documents_delay_markers_and_staged_pid`）。`-k maneuver` 69/69 通过，`-k version_select` 16/16、`-k static_pool_page` 60/60、`-k backend_injection` 17/17；全量 856→**859** 项，make_dist --sync-docs 更新 DISTRIBUTION/README.app 计数；全量 831 通过 / 28 跳过 / 0 失败。
+- 文档：`docs/MANEUVER-ENVELOPE.md` 追加 §15（实现 + 数值复核 + PID 说明）；真浏览器（本地 2.63.0.47 数据）验证 13 弹选择：13 个主图标点 + 13 个 inset 标点、inset 标题/刻度/轨迹正常，`il_python_4` t=1.2 s x=474.33 m、9X t=1.0 s x=369 m、R-73 x=372.44 m、R-74M2 x=363.67 m；DOM `<title>` 显示 t/x/z。
