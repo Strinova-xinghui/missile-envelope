@@ -4351,3 +4351,12 @@ svg 根下 title 数必须为 0，三个测试点各带 1 个 title 且文字含
 - **判据**（`tests/test_maneuver.py`）：math 测试增 `dist_m` 逐值（p1=40、p2=hypot(90,4)、p3=hypot(105,7)、p9=hypot(120,10)）与两个挤在一起的标签必须分开；render 测试增 3 个 `.m3d-startlabel`：`0.2s · 40m` / `0.45s · 91m` / `0.0s · 0m`，都在 inset 且 `data-kept=1`、data-start-d 有值；copy 测试增标签/halo 契约。`-k maneuver` 69/69、`-k version_select` 16/16。全量项数仍 859（未加新测试函数，只加断言）。
 - **真浏览器**（live 2.63.0.47 数据、13 弹选择）验证：inset 13 个标签全部可见、无重叠，`data-kept=1`；示例：9X「1.0s · 369m」、R-74M2「1.0s · 364m」、il_python_4「1.2s · 474m」、su_pl5e2「1.5s · 845m」；单选 9X 也显示「1.0s · 369m」。
 - 文档：`docs/MANEUVER-ENVELOPE.md` §15.3。
+- **上线（2026-12-28 13:04）**：提交 `800922d`，lastest `89fc4e2f`，云端 force run `52228481433` 成功（gh-pages `29bfb8ad`）；线上 `maneuver3d.js` 56763 B = 工作区新版，含 `m3d-startlabel` / `packStartLabels`。真浏览器线上 13 弹选择：13 个可见标签全部 `data-kept=1`、无互压；`1.2s · 545m`、`1.5s · 845m`、`1.0s · 369m`、`1.0s · 364m` 等值正确；单测全量 859 项 = 831 通过 / 28 跳过 / 0 失败（432.8 s，Makefile/docs 无需更新计数）。
+
+## 78. 机动沙盒：开始机动时间/距离标签带曲线颜色（2026-12-28 追加）
+
+- 用户反馈：「标签页带颜色或者名字方便区分喵」。选择「带颜色」：inset 内时间/距离标签 `.m3d-startlabel` 的 fill 由统一灰 `st.text` 改为 `it.color`（与菱形、引线、该弹曲线、基准弹绿色一致）；不增加名称列，避免把 13 个标签撑成多行/挤爆 inset。
+- 图例第三行改「右下局部放大标时间/距离，标签颜色同曲线」；inset 底部改「标签：时间(s) · 距发射点(m) · 文字颜色同曲线 · x/z 同比例」；app.js 读图说明加「标签文字颜色与该弹曲线一致」。
+- 判据（tests/test_maneuver.py）：render 探针新增 `fill` 与 `trackColors`，断言三个测试标签分别等于各自曲线颜色、互不相同且非 `#555555`；copy 测试增 app.js 文案与 `fill: it.color`。`-k renders_start`/`-k page_copy` 通过；全量项数仍 859。
+- 真浏览器（live 2.63.0.47、13 弹）：`fill` 与各 `.m3d-track path` stroke 逐项相等（9X #36d32f、R-74M2 #388E3C、il_python_4 #dc5985 等），13 个 `data-kept=1` 无互压，截图可读。
+- 文档：`docs/MANEUVER-ENVELOPE.md` §15.4。

@@ -811,7 +811,7 @@ const host=E('div');
 const res=M.render(host,data,[{key:'A',tag:null},{key:'B',tag:null},{key:'C',tag:null}],'A',1000,300);
 function walk(n,fn,out){fn(n);(n.children||[]).forEach(c=>walk(c,fn,out));}
 function cls(n){return String(n.attrs['class']||n.className||'');}
-const marks=[],insetMarks=[],paths=[],insetPaths=[],texts=[],groups=[],startLabels=[];
+const marks=[],insetMarks=[],paths=[],insetPaths=[],texts=[],groups=[],startLabels=[],trackColors={};
 function inInset(n){let p=n.parentNode; while(p){if(/m3d-inset/.test(cls(p))) return true; p=p.parentNode;} return false;}
 walk(host,n=>{
   const c=cls(n);
@@ -823,14 +823,15 @@ walk(host,n=>{
   }
   if(n.tagName==='PATH' && /m3d-track/.test((n.parentNode&&cls(n.parentNode))||'')) paths.push(n);
   if(n.tagName==='PATH'){let p=n.parentNode, ok=false; while(p){if(/m3d-inset/.test(cls(p))) ok=true; p=p.parentNode;} if(ok) insetPaths.push(n);}
-  if(n.tagName==='TEXT' && /m3d-startlabel/.test(c)) startLabels.push({key:n.attrs['data-key'],t:n.attrs['data-start-t'],d:n.attrs['data-start-d'],kept:n.attrs['data-kept'],text:n.textContent,x:n.attrs.x,y:n.attrs.y,inInset:inInset(n)});
+  if(n.tagName==='TEXT' && /m3d-startlabel/.test(c)) startLabels.push({key:n.attrs['data-key'],t:n.attrs['data-start-t'],d:n.attrs['data-start-d'],kept:n.attrs['data-kept'],fill:n.attrs.fill,text:n.textContent,x:n.attrs.x,y:n.attrs.y,inInset:inInset(n)});
+  if(n.tagName==='G' && /m3d-track/.test(c) && n.attrs['data-key']){const pth=(n.children||[]).find(k=>k.tagName==='PATH'); if(pth) trackColors[n.attrs['data-key']]=pth.attrs.stroke;}
   if(n.tagName==='TEXT') texts.push(n.textContent);
   if(n.tagName==='RECT') { n._rect=true; }
 })
 const inset=groups[0];
 const bg=inset?(inset.children||[]).find(n=>n.tagName==='RECT' && /m3d-inset-bg/.test(cls(n))):null;
 const out={res:{drawn:res.drawn,error:res.error,inset:res.inset||null},marks,insetMarks,pathCount:paths.length,insetPathCount:insetPaths.length,
-  insetGroup:!!inset,bg:bg?{x:bg.attrs.x,y:bg.attrs.y,w:bg.attrs.width,h:bg.attrs.height}:null,texts,startLabels,title:(texts||[]).filter(t=>t.indexOf('开始机动')>=0).slice(0,8)};
+  insetGroup:!!inset,bg:bg?{x:bg.attrs.x,y:bg.attrs.y,w:bg.attrs.width,h:bg.attrs.height}:null,texts,startLabels,trackColors,title:(texts||[]).filter(t=>t.indexOf('开始机动')>=0).slice(0,8)};
 // zoom 后 inset 位置不应变（固定在右下角），主图 marks 会随缩放移动
 const b1=bg?{x:bg.attrs.x,y:bg.attrs.y}:null;
 M.zoomSet(host,2.5,30,20);
@@ -871,6 +872,10 @@ def test_maneuver3d_renders_start_markers_and_lower_right_inset(tmp_path):
     assert all(x["inInset"] for x in got["startLabels"]), "时间/距离数据标签必须在局部放大图里可见"
     assert all(x["kept"] == "1" for x in got["startLabels"]), "3 个标签都要排在空位、不得互压"
     assert abs(float(labs["A"]["d"]) - 40) < 1e-9, "标签 data-start-d 也要有值"
+    for k in ("A", "B", "C"):
+        assert labs[k]["fill"] == got["trackColors"][k], (k, labs[k], got["trackColors"])
+    assert len({labs[k]["fill"] for k in ("A", "B", "C")}) == 3, "三个标签的颜色要能互相区分"
+    assert all(labs[k]["fill"] != "#555555" for k in ("A", "B", "C")), "不能用统一的文字色，必须带曲线色"
 
 
 def _run_node_maneuver(tmp_path, name, body):
@@ -891,6 +896,7 @@ def test_maneuver_page_copy_documents_delay_markers_and_staged_pid():
     html = _read("index.html")
     assert "◇ 开始机动" in js and "delay_s" in js and "右下角插图" in js, "读图说明没写开始机动/局部放大"
     assert "每个菱形旁直接标出「时间s · 距发射点m」" in js, "读图说明没写可见的时间/距离标签"
+    assert "标签文字颜色与该弹曲线一致" in js, "读图说明没写标签颜色含义"
     assert "guidanceAutopilot.pid0" in js and "分段 PID" in js and "warmUpTime=1.0 s" in js, "2026-12-27 分段 PID 观察没落进说明"
     assert "◇ 开始机动（延迟结束）" in html and "右下为局部放大" in html, "卡片副标题没提示标点/inset"
     assert "m3d-startlabel" in _read("app.css") and "paint-order:stroke" in _read("app.css"), "数据标签缺少卡片色描边（压在曲线上也得可读）"
@@ -898,3 +904,4 @@ def test_maneuver_page_copy_documents_delay_markers_and_staged_pid():
     for name in ("M.startPoint = function", "M.trackSlice = function", "M.insetRectOf = function", "M.delayFor = function", "M.packStartLabels = function", "function drawStartLabels(", "function drawInset(", "function drawStartMark("):
         assert name in code, f"maneuver3d.js 缺少 {name}"
     assert "m3d-startlabel" in code and "secLabel(sp.t_s) + 's · '" in code, "inset 没写时间/距离数据标签"
+    assert "fill: it.color" in code, "inset 数据标签没有用对应曲线的颜色"
