@@ -635,7 +635,7 @@
     el(g, 'text', { x: x + 30, y: y + 16, fill: st.text, 'font-size': 9 },
        '多弹多色，末端标 key 与峰值过载；基准弹加粗');
     el(g, 'text', { x: x + 30, y: y + 31, fill: st.text, 'font-size': 9 },
-       '◇ 开始机动 = 延迟结束；右下局部放大并标 t（延迟）与 d（距发射点）');
+       '◇ 开始机动 = 延迟结束；右下局部放大标时间/距离，标签颜色同曲线');
     return g;
   }
 
@@ -793,7 +793,7 @@
         'class': 'm3d-startlabel', 'data-key': it.key, 'data-inst': it.inst,
         'data-start-t': fmt(it.t_s, 4), 'data-start-d': fmt(it.dist_m, 2),
         'data-kept': sp.kept ? '1' : '0',
-        x: fmt(sp.x, 2), y: fmt(sp.y, 2), fill: st.text, 'font-size': 7.0,
+        x: fmt(sp.x, 2), y: fmt(sp.y, 2), fill: it.color, 'font-size': 7.0,
         'font-weight': it.isBase ? 'bold' : 'normal'
       }, it.text);
     });
@@ -859,7 +859,7 @@
     }
     el(g, 'text', { x: box.x + 6, y: inner.y + 10, fill: st.text, 'font-size': 8.0 }, 'z↑');
     el(g, 'text', { x: box.x + 8, y: box.y + box.h - 3, fill: st.text, 'font-size': 8.0 },
-       '标签：时间(s) · 距发射点(m) · x/z 同比例');
+       '标签：时间(s) · 距发射点(m) · 文字颜色同曲线 · x/z 同比例');
     return { rect: box, inner: inner, t_cut_s: tCut, fit: ifit };
   }
 
