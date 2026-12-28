@@ -382,13 +382,17 @@
     var delay = +track.delay_s;
     if (!isFinite(delay) || delay < 0) { delay = 0; }
     var u = Math.min(1, Math.max(0, delay / dur)) * last;
+    // 0.45/0.6*4 这类浮点会得到 2.9999999999999996：靠近整数采样点的先吸附，避免无缘无故取前一段末端。
+    if (Math.abs(u - Math.round(u)) < 1e-9) { u = Math.round(u); }
     var i = Math.floor(u), f = u - i;
     var a = pts[i], b = pts[Math.min(last, i + 1)];
     if (!a || !b) { return null; }
     var x = (+a[0]) + ((+b[0]) - (+a[0])) * f;
     var z = (+a[1]) + ((+b[1]) - (+a[1])) * f;
     if (!isFinite(x) || !isFinite(z)) { return null; }
-    return { t_s: delay, x: x, z: z, index: u, duration_s: dur };
+    // 距发射点（原点）的直线距离；延迟期间直飞 z=0，所以数值上就是前向距离 x。
+    var dist = Math.sqrt(x * x + z * z);
+    return { t_s: delay, x: x, z: z, dist_m: dist, index: u, duration_s: dur };
   };
   /* 从起点截到 tEnd（含端点线性插值）；局部放大图用它画「发射→开始机动→刚转弯」这一段。 */
   M.trackSlice = function (track, tEnd, durationS) {
@@ -400,6 +404,7 @@
     var t = +tEnd;
     if (!isFinite(t) || t <= 0) { return [pts[0]]; }
     var u = Math.min(1, t / dur) * last;
+    if (Math.abs(u - Math.round(u)) < 1e-9) { u = Math.round(u); }
     if (u >= last) { return pts.slice(); }
     var i = Math.floor(u), f = u - i, out = [];
     for (var j = 0; j <= i; j++) { out.push(pts[j]); }
@@ -414,7 +419,7 @@
   /* 右下角局部放大图的布局：固定在主画区右下角、不随主图缩放漂移。
    * 用户口径「在轨迹最不容易到达的右下角放这些位置的局部放大图」。
    * （左转轨迹 x 大时 z 已升得很高，右下本来就空；inset 背景是不透明卡片色。） */
-  M.INSET = { w: 252, h: 184, margin: 12, left: 30, right: 8, top: 22, bottom: 24 };
+  M.INSET = { w: 270, h: 184, margin: 12, left: 30, right: 8, top: 22, bottom: 24 };
   M.insetRectOf = function (rect, opt) {
     var r = rect || M.rectOf(M.VIEW);
     var w = Math.min((opt && opt.w) || M.INSET.w, Math.max(140, r.w - 24));
@@ -630,7 +635,7 @@
     el(g, 'text', { x: x + 30, y: y + 16, fill: st.text, 'font-size': 9 },
        '多弹多色，末端标 key 与峰值过载；基准弹加粗');
     el(g, 'text', { x: x + 30, y: y + 31, fill: st.text, 'font-size': 9 },
-       '◇ 开始机动 = 延迟结束（t = delay_s）；右下角是这些位置的局部放大');
+       '◇ 开始机动 = 延迟结束；右下局部放大并标 t（延迟）与 d（距发射点）');
     return g;
   }
 
@@ -641,12 +646,13 @@
     var g = el(parent, 'g', {
       'class': 'm3d-startmark', 'data-where': where,
       'data-key': String(t.key), 'data-inst': String(t.inst || t.key),
-      'data-start-t': fmt(sp.t_s, 4), 'data-start-x': fmt(sp.x, 2),
-      'data-start-z': fmt(sp.z, 2)
+      'data-start-t': fmt(sp.t_s, 4), 'data-start-d': fmt(sp.dist_m, 2),
+      'data-start-x': fmt(sp.x, 2), 'data-start-z': fmt(sp.z, 2)
     });
     el(g, 'title', {},
        String(t.label || t.inst || t.key) + ' · 开始机动：t = ' + fmt(sp.t_s, 2) +
-       ' s · x = ' + fmt(Math.round(sp.x), 0) + ' m，z = ' + fmt(Math.round(sp.z), 0) + ' m');
+       ' s · 距发射点 d = ' + fmt(Math.round(sp.dist_m), 0) + ' m（x = ' +
+       fmt(Math.round(sp.x), 0) + ' m，z = ' + fmt(Math.round(sp.z), 0) + ' m）');
     el(g, 'polygon', {
       points: fmt(p.x, 2) + ',' + fmt(p.y - h, 2) + ' ' +
               fmt(p.x + h, 2) + ',' + fmt(p.y, 2) + ' ' +
@@ -671,6 +677,127 @@
       n += 1;
     });
     return n;
+  }
+
+  function secLabel(v) {
+    var s = fmt(v, 2);
+    if (s.indexOf('.') < 0) { s += '.0'; }
+    return s;
+  }
+
+  /* 数据标签排版（2026-12-28 用户：标点可见，但要可见的「时间、距离」标签）：
+   * 把标签在 inset 里按行排成整齐的表格状，而不是一堆互压的悬停文字。
+   * 每个标签（「1.0s · 369m」）用最近空位放置；同一行内按 x 方向避让，由细引线连回自己的菱形。
+   * bands 里的矩形按顺序使用（先零点线下方、再上方），每个 band 内自动分行。 */
+  M.packStartLabels = function (items, bands, opt) {
+    opt = opt || {};
+    var font = +(opt.font) || 7.0;
+    var gap = (opt.gap === undefined) ? 3 : +opt.gap;
+    var rowGap = (opt.rowGap === undefined) ? 1.2 : +opt.rowGap;
+    var eb0 = M.estimateBox('0.0s · 000m', font);
+    var pitch = eb0.h + rowGap;
+    var rows = [];
+    (bands || []).forEach(function (band) {
+      if (!(band && band.w > 20 && band.h > eb0.h)) { return; }
+      var n = Math.max(1, Math.floor((band.h + 0.01) / pitch));
+      for (var r = 0; r < n; r++) {
+        rows.push({ x: band.x, y: band.y + r * pitch, w: band.w, h: eb0.h, boxes: [] });
+      }
+    });
+    function nearestX(row, pref, w) {
+      var lo = row.x, hi = row.x + row.w - w;
+      if (hi < lo) { return null; }
+      // 禁止的是「新标签的起点 x」区间：旧标签框左右外扩 gap 后，再往左让出新标签自身宽度 w。
+      var blocks = row.boxes.map(function (b) { return [b.x0 - gap - w, b.x1 + gap]; })
+        .sort(function (a, b) { return a[0] - b[0]; });
+      var cursor = lo, ivs = [];
+      blocks.forEach(function (bl) {
+        if (bl[1] <= cursor) { return; }
+        if (bl[0] > cursor) { ivs.push([cursor, Math.min(bl[0], hi)]); }
+        cursor = Math.max(cursor, bl[1]);
+      });
+      if (cursor <= hi) { ivs.push([cursor, hi]); }
+      var best = null, bestD = Infinity;
+      ivs.forEach(function (iv) {
+        if (iv[1] < iv[0]) { return; }
+        var x = Math.min(Math.max(pref, iv[0]), iv[1]);
+        var d = Math.abs(x - pref);
+        if (d < bestD) { bestD = d; best = x; }
+      });
+      return best;
+    }
+    var out = new Array((items || []).length);
+    var order = (items || []).map(function (it, i) { return { it: it, i: i }; })
+      .sort(function (a, b) { return (a.it.px - b.it.px) || (a.i - b.i); });
+    order.forEach(function (o) {
+      var it = o.it, eb = M.estimateBox(it.text, font), w = eb.w, h = eb.h;
+      var pref = it.px - w / 2;
+      var found = null, kept = true;
+      for (var r = 0; r < rows.length; r++) {
+        var x = nearestX(rows[r], pref, w);
+        if (x !== null) { found = { row: rows[r], x: x }; break; }
+      }
+      if (!found && rows.length) {
+        var row = rows[0];
+        found = { row: row, x: Math.min(Math.max(pref, row.x), row.x + row.w - w) };
+        kept = false;
+      }
+      if (!found) { return; }
+      var baseline = found.row.y + h * 0.78;
+      var box = { x0: found.x - 1, x1: found.x + w + 1,
+                  y0: found.row.y, y1: found.row.y + h };
+      found.row.boxes.push(box);
+      out[o.i] = { x: found.x, y: baseline, box: box, text: it.text, kept: kept };
+    });
+    return out;
+  };
+
+  /* inset 内给每个开始机动菱形画可见的数据标签（不是只有悬停才有）。 */
+  function drawStartLabels(layer, fit, picked, colorOf, baseIdx, st, inner, origin) {
+    var markers = [];
+    picked.forEach(function (t, i) {
+      var sp = t.start || (t.start = M.startPoint(t));
+      if (!sp) { return; }
+      var p = M.projectPoint(fit, sp.x, sp.z);
+      markers.push({
+        key: String(t.key), inst: String(t.inst || t.key), px: p.x, py: p.y,
+        t_s: sp.t_s, dist_m: sp.dist_m, color: colorOf(t, i), isBase: (i === baseIdx),
+        text: secLabel(sp.t_s) + 's · ' + fmt(Math.round(sp.dist_m), 0) + 'm'
+      });
+    });
+    // 先排零点线下方（没有轨迹），排不下再用上方；x 方向每行最多 4 个标签（270 宽 inset）。
+    var pad = 3;
+    var bands = [
+      { x: inner.x + pad, y: origin.y + 4, w: inner.w - pad * 2,
+        h: inner.y + inner.h - (origin.y + 4) - 1 },
+      { x: inner.x + pad, y: inner.y + 1, w: inner.w - pad * 2,
+        h: (origin.y - 4) - (inner.y + 1) }
+    ];
+    var spots = M.packStartLabels(markers, bands, { font: 7.0, gap: 3, rowGap: 1.2 });
+    if (!spots) { return 0; }
+    markers.forEach(function (it, i) {
+      var sp = spots[i];
+      if (!sp) { return; }
+      var b = sp.box;
+      var lx = Math.max(b.x0, Math.min(it.px, b.x1));
+      var ly = Math.max(b.y0, Math.min(it.py, b.y1));
+      if (Math.sqrt(Math.pow(lx - it.px, 2) + Math.pow(ly - it.py, 2)) > 6) {
+        el(layer, 'line', { x1: fmt(it.px, 2), y1: fmt(it.py, 2), x2: fmt(lx, 2), y2: fmt(ly, 2),
+                            stroke: it.color, 'stroke-width': 0.55, 'stroke-opacity': 0.65 });
+      }
+    });
+    markers.forEach(function (it, i) {
+      var sp = spots[i];
+      if (!sp) { return; }
+      el(layer, 'text', {
+        'class': 'm3d-startlabel', 'data-key': it.key, 'data-inst': it.inst,
+        'data-start-t': fmt(it.t_s, 4), 'data-start-d': fmt(it.dist_m, 2),
+        'data-kept': sp.kept ? '1' : '0',
+        x: fmt(sp.x, 2), y: fmt(sp.y, 2), fill: st.text, 'font-size': 7.0,
+        'font-weight': it.isBase ? 'bold' : 'normal'
+      }, it.text);
+    });
+    return markers.length;
   }
 
   /* 右下角局部放大：把「发射点 → 开始机动 → 之后一小段」单独等比例放大。
@@ -719,6 +846,7 @@
       });
     });
     drawStartMarks(ig, ifit, picked, colorOf, baseIdx, 'inset');
+    drawStartLabels(ig, ifit, picked, colorOf, baseIdx, st, inner, oo);
     var maxX = ifit.maxX;
     var stepX = M.niceStep(maxX, 4);
     for (var v = 0; v <= maxX + 1e-6; v += stepX) {
@@ -731,7 +859,7 @@
     }
     el(g, 'text', { x: box.x + 6, y: inner.y + 10, fill: st.text, 'font-size': 8.0 }, 'z↑');
     el(g, 'text', { x: box.x + 8, y: box.y + box.h - 3, fill: st.text, 'font-size': 8.0 },
-       'x / z 同比例 · 单位 m · 悬停菱形看 t 与 (x, z)');
+       '标签：时间(s) · 距发射点(m) · x/z 同比例');
     return { rect: box, inner: inner, t_cut_s: tCut, fit: ifit };
   }
 
