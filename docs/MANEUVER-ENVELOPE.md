@@ -494,3 +494,24 @@ Derby 的 n（31.0 G）确实中规中矩（和 120C 的 30.7 基本并列），
 - 判据：`tests/test_maneuver.py` 新增 3 项（`...start_point_and_inset_math` 逐值验插值/slice/inset 右下象限；
   `...renders_start_markers_and_lower_right_inset` 用真 DOM 桩验主图 3 个标点、inset 内 3 个标点、3 条局部轨迹、
   位置/标题、zoom 后 inset 不动；`...page_copy_documents_delay_markers_and_staged_pid` 锁文案与导出函数）。
+
+### 15.3 2026-12-28 追加：inset 内可见的「时间、距离」数据标签
+
+用户反馈（2026-12-28，配图）：「标点可见，但我需要的是时间、距离的数据标签」——上一版的 t/x/z 只在
+`<title>` 悬停里，截图上没有直接显示。
+
+- `M.startPoint()` 增加 `dist_m = hypot(x, z)`（距发射点距离；延迟期间直飞 z=0，数值上就是 x），
+  `drawStartMark` 的 `data-start-d` / title 也带上它：`t=… s · 距发射点 d=… m（x=…，z=…）`。
+- inset 内每个开始机动菱形旁新增**可见数据标签**：`1.0s · 369m`（格式 `时间s · 距发射点m`），
+  文字颜色沿用页面文字色（`st.text`），`.m3d-startlabel{paint-order:stroke;stroke:var(--card);stroke-width:2.4px}`
+  在压到曲线时保留卡片色描边；细引线（颜色 = 该弹曲线色）从菱形引到标签。
+- 标签排版：`M.packStartLabels(items, bands, opt)` 把标签在 inset 内按行排成表格状（不是逐个贴边互压）：
+  优先用 z=0 线下方的空白带（再不够用上方），每行在 x 方向按真实标签宽度找最近空位、避让其他标签；
+  13 弹默认选择下全部 `data-kept=1`、无互压。inset 宽度由 252→270（高仍 184）给 4 个/行留空间；
+  底部说明改为「标签：时间(s) · 距发射点(m) · x/z 同比例」；图例第三行与 app.js 读图说明同步（不再只写悬停）。
+- 判据更新：`-k start_point` 增 `packStartLabels` 两标签挤一起必须分开、`dist_m` 逐值（p1=40、p2=hypot(90,4)、…）；
+  `-k renders_start` 增 3 个 `.m3d-startlabel` 的 text（0.2s·40m / 0.45s·91m / 0.0s·0m）、全在 inset 且 `kept=1`；
+  `-k page_copy` 增标签/halo 契约。`-k maneuver` 69/69、`-k version_select` 16/16；全量项数仍 859。
+  ⚠ 主图上的 13 个标点挤在原点几十像素内，所以时间/距离文字标签只画在右下角局部放大图里；主图悬停菱形仍看 t/x/z。
+  真浏览器（live 2.63.0.47 数据、13 弹选择）：inset 内 13 个标签全部可见且不重叠，例：9X「1.0s · 369m」、
+  R-74M2「1.0s · 364m」、il_python_4「1.2s · 474m」、su_pl5e2「1.5s · 845m」；单选 9X 时也显示「1.0s · 369m」。

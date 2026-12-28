@@ -4336,3 +4336,18 @@ svg 根下 title 数必须为 0，三个测试点各带 1 个 title 且文字含
   - 分段 PID：这批弹确实有 `guidanceAutopilot.pid0..pid3` 时间表（2.62.0.21：9X 0.8/1.5/5.25/5.3 s；R-73/R-74M 0.8/1.5/4.8/4.9 s；R-74M2 末段 6.25/6.3 s）；内核 `Controller.pid()` 用 `_interp` 随 age 线性插值 `prop/intg/diff/intgLim`，沙盒 `max_turn_class` 延迟结束后调用的就是这个同一个 controller.pid（PID 未被绕过）。本轮**未改**延迟公式与 PID 插值（若后续排查确认口径要改，改数据层/内核重算后标点与 inset 自动跟随，无需再改前端）。
 - **判据**：`tests/test_maneuver.py` 新增 3 项（`test_maneuver_start_point_and_inset_math`、`test_maneuver3d_renders_start_markers_and_lower_right_inset`、`test_maneuver_page_copy_documents_delay_markers_and_staged_pid`）。`-k maneuver` 69/69 通过，`-k version_select` 16/16、`-k static_pool_page` 60/60、`-k backend_injection` 17/17；全量 856→**859** 项，make_dist --sync-docs 更新 DISTRIBUTION/README.app 计数；全量 831 通过 / 28 跳过 / 0 失败。
 - 文档：`docs/MANEUVER-ENVELOPE.md` 追加 §15（实现 + 数值复核 + PID 说明）；真浏览器（本地 2.63.0.47 数据）验证 13 弹选择：13 个主图标点 + 13 个 inset 标点、inset 标题/刻度/轨迹正常，`il_python_4` t=1.2 s x=474.33 m、9X t=1.0 s x=369 m、R-73 x=372.44 m、R-74M2 x=363.67 m；DOM `<title>` 显示 t/x/z。
+- **上线（2026-12-27 17:10）**：提交 `bbd92c0`，lastest `f4bfdebd`；云端 `refresh-upstream.yml` force run `52085967551` 成功（gh-pages 当前 `ef2bcb1f`）。线上 `maneuver3d.js` = 50728 B（含 `m3d-inset`）、`index.html` 副标题有「◇ 开始机动（延迟结束）· 右下为局部放大」；真浏览器线上 13 弹选择：主图 13 个开始机动标点 + inset 13 个标点 + inset 标题/刻度/轨迹正常，读图说明已出现延迟标点与分段 PID 两条。`il_python_4` title「t=1.2 s · x=474 m，z=0 m」，9X「t=1.0 s · x=369 m」，R-73 x=372.44 m，R-74M2 x=363.67 m；最新线上索引仍 schema 2 / latest 2.63.0.47。
+  （注：刚发布时 CDN 仍缓存旧 `maneuver3d.js`/`app.js` 一小会儿，带缓存参数刷新即拿到新版；页面内脚本用 `?v=hash`，正常刷新也会拿新 hash。）
+
+## 77. 机动沙盒：inset 内显示可见的时间/距离数据标签（2026-12-28）
+
+- 用户反馈（2026-12-28，配图）：「标点可见，但我需要的是时间、距离的数据标签」——上一轮只在菱形 `<title>` 悬停里给 t/x/z，截图上没有时间/距离文字。
+- **实现**：
+  - `maneuver3d.js` 的 `M.startPoint()` 新增 `dist_m = hypot(x,z)`（距发射点距离；延迟期间直飞 z=0，所以就是前向距离 x）；主图/inset 标点的 `data-start-d`、`<title>` 同步。
+  - inset 内每个开始机动菱形旁新增**可见标签**：格式 `1.0s · 369m`（时间(s) · 距发射点(m)），7 px 小字 + `.m3d-startlabel{paint-order:stroke;stroke:var(--card);stroke-width:2.4px;stroke-linejoin:round}` 描边；细引线用该弹曲线色把标签连回菱形。
+  - 标签排版改成行式 `M.packStartLabels(items, bands, opt)`：优先用 inset 里 z=0 线下方空白带、不够再用上方；每行按「新标签自身宽度 + 3px gap」避让，在带内按自框宽度分行（行距 = h+1.2）。inset 宽度 252→270（高 184 不变）让每行最多 4 个 7px 标签；13 弹选择全部 `data-kept=1`、无互压。底部说明改「标签：时间(s) · 距发射点(m) · x/z 同比例」；图例第三行与 app.js 读图说明同步。
+  - 主图上的 13 个标点仍挤在原点几十像素内，所以文字标签只画在右下局部放大图中；主图悬停仍给 x/z。
+  - ⚠ 这次修了两个自己踩的坑：① 初版沿菱形外侧逐个候选，但 13 个标签只有 1 列/行、行距 11px < 标签高+间距 ⇒ 全部退回 fallback 互压；改成真正的行式表格 + 零点线下空白带后全部排开（② 行内避让一开始只判新标签起点，忘了减掉自身宽度，测试立即抓到；已修为 `[b.x0-gap-w, b.x1+gap]`）。
+- **判据**（`tests/test_maneuver.py`）：math 测试增 `dist_m` 逐值（p1=40、p2=hypot(90,4)、p3=hypot(105,7)、p9=hypot(120,10)）与两个挤在一起的标签必须分开；render 测试增 3 个 `.m3d-startlabel`：`0.2s · 40m` / `0.45s · 91m` / `0.0s · 0m`，都在 inset 且 `data-kept=1`、data-start-d 有值；copy 测试增标签/halo 契约。`-k maneuver` 69/69、`-k version_select` 16/16。全量项数仍 859（未加新测试函数，只加断言）。
+- **真浏览器**（live 2.63.0.47 数据、13 弹选择）验证：inset 13 个标签全部可见、无重叠，`data-kept=1`；示例：9X「1.0s · 369m」、R-74M2「1.0s · 364m」、il_python_4「1.2s · 474m」、su_pl5e2「1.5s · 845m」；单选 9X 也显示「1.0s · 369m」。
+- 文档：`docs/MANEUVER-ENVELOPE.md` §15.3。

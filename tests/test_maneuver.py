@@ -747,19 +747,29 @@ def test_maneuver_start_point_and_inset_math(tmp_path):
         "  missiles:[{key:'A',delay_s:1.2},{key:'B',delay_s:''}],\n"
         "  tracks:[{key:'A',label:'A',alt_m:1000,speed_ms:300,peak_n_g:5,n_cmd:10,t_end_s:0.6,left:[[0,0],[30,0],[60,0],[90,4],[120,10]]}]};\n"
         "const tk=M.trackFor(payload,'A',1000,300);\n"
+        "const place=M.packStartLabels([{px:100,py:100,text:'1.0s · 369m'},{px:101,py:100,text:'1.0s · 370m'}],[{x:60,y:85,w:200,h:60},{x:60,y:40,w:200,h:30}],{font:7,gap:3,rowGap:1.2});\n"
         "process.stdout.write(JSON.stringify({p0,p1,p2,p3,p9,sl1,sl2,sl9,\n"
         "  delayFor:[M.delayFor(payload,'A'),M.delayFor(payload,'B'),M.delayFor(payload,'Z')],\n"
         "  tk:{delay_s:tk.delay_s,t_end_s:tk.t_end_s}, startAtEnd:M.startPoint(tk),\n"
+        "  place:place.map(s=>({x:s.x,y:s.y,kept:s.kept,text:s.text})),\n"
         "  rect,box,inner}));\n",
         encoding="utf-8")
     proc = subprocess.run([node, str(script), str(js)], capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert proc.returncode == 0, proc.stderr[-800:]
     got = json.loads(proc.stdout)
-    assert got["p0"] == {"t_s": 0, "x": 0, "z": 0, "index": 0, "duration_s": 0.6}
+    assert got["p0"] == {"t_s": 0, "x": 0, "z": 0, "dist_m": 0, "index": 0, "duration_s": 0.6}
     assert got["p1"]["x"] == 40 and got["p1"]["z"] == 0, "delay=0.2s 应在 0.15/0.30 两个采样点之间线性插值"
+    assert abs(got["p1"]["dist_m"] - 40) < 1e-9, "d = 距发射点直线距离（延迟段直飞 z=0，就是 x）"
     assert got["p2"]["x"] == 90 and got["p2"]["z"] == 4, "delay 正好落在采样点上时不得平滑"
+    assert abs(got["p2"]["dist_m"] - math.hypot(90, 4)) < 1e-9
     assert abs(got["p3"]["x"] - 105) < 1e-9 and abs(got["p3"]["z"] - 7) < 1e-9
+    assert abs(got["p3"]["dist_m"] - math.hypot(105, 7)) < 1e-9
     assert got["p9"]["x"] == 120 and got["p9"]["z"] == 10, "delay 超过时长应夹到轨迹末端"
+    assert abs(got["p9"]["dist_m"] - math.hypot(120, 10)) < 1e-9
+    pl = got["place"]
+    assert len(pl) == 2 and all(x["kept"] for x in pl), pl
+    assert pl[0]["text"] != pl[1]["text"]
+    assert abs(pl[0]["y"] - pl[1]["y"]) > 5 or abs(pl[0]["x"] - pl[1]["x"]) > 10, "挤在一起的标签必须避让"
     assert got["sl1"] == [[0, 0], [30, 0], [60, 0]], "tEnd 落在采样点上不得多塞插值点"
     assert got["sl2"] == [[0, 0], [30, 0], [45, 0]], got["sl2"]
     assert got["sl9"] == 5
@@ -801,7 +811,8 @@ const host=E('div');
 const res=M.render(host,data,[{key:'A',tag:null},{key:'B',tag:null},{key:'C',tag:null}],'A',1000,300);
 function walk(n,fn,out){fn(n);(n.children||[]).forEach(c=>walk(c,fn,out));}
 function cls(n){return String(n.attrs['class']||n.className||'');}
-const marks=[],insetMarks=[],paths=[],insetPaths=[],texts=[],groups=[];
+const marks=[],insetMarks=[],paths=[],insetPaths=[],texts=[],groups=[],startLabels=[];
+function inInset(n){let p=n.parentNode; while(p){if(/m3d-inset/.test(cls(p))) return true; p=p.parentNode;} return false;}
 walk(host,n=>{
   const c=cls(n);
   if(n.tagName==='G' && /(^|\s)m3d-inset(\s|$)/.test(c)) groups.push(n);
@@ -812,13 +823,14 @@ walk(host,n=>{
   }
   if(n.tagName==='PATH' && /m3d-track/.test((n.parentNode&&cls(n.parentNode))||'')) paths.push(n);
   if(n.tagName==='PATH'){let p=n.parentNode, ok=false; while(p){if(/m3d-inset/.test(cls(p))) ok=true; p=p.parentNode;} if(ok) insetPaths.push(n);}
+  if(n.tagName==='TEXT' && /m3d-startlabel/.test(c)) startLabels.push({key:n.attrs['data-key'],t:n.attrs['data-start-t'],d:n.attrs['data-start-d'],kept:n.attrs['data-kept'],text:n.textContent,x:n.attrs.x,y:n.attrs.y,inInset:inInset(n)});
   if(n.tagName==='TEXT') texts.push(n.textContent);
   if(n.tagName==='RECT') { n._rect=true; }
 })
 const inset=groups[0];
 const bg=inset?(inset.children||[]).find(n=>n.tagName==='RECT' && /m3d-inset-bg/.test(cls(n))):null;
 const out={res:{drawn:res.drawn,error:res.error,inset:res.inset||null},marks,insetMarks,pathCount:paths.length,insetPathCount:insetPaths.length,
-  insetGroup:!!inset,bg:bg?{x:bg.attrs.x,y:bg.attrs.y,w:bg.attrs.width,h:bg.attrs.height}:null,texts,title:(texts||[]).filter(t=>t.indexOf('开始机动')>=0).slice(0,8)};
+  insetGroup:!!inset,bg:bg?{x:bg.attrs.x,y:bg.attrs.y,w:bg.attrs.width,h:bg.attrs.height}:null,texts,startLabels,title:(texts||[]).filter(t=>t.indexOf('开始机动')>=0).slice(0,8)};
 // zoom 后 inset 位置不应变（固定在右下角），主图 marks 会随缩放移动
 const b1=bg?{x:bg.attrs.x,y:bg.attrs.y}:null;
 M.zoomSet(host,2.5,30,20);
@@ -851,6 +863,14 @@ def test_maneuver3d_renders_start_markers_and_lower_right_inset(tmp_path):
     assert got["zoomSameInset"] is True, "主图缩放时 inset 必须固定在右下角"
     ins = got["res"]["inset"]
     assert ins["t_cut_s"] > 0.45 and ins["t_cut_s"] <= 0.6
+    labs = {x["key"]: x for x in got["startLabels"]}
+    assert set(labs) == {"A", "B", "C"}, got["startLabels"]
+    assert labs["A"]["text"] == "0.2s · 40m", labs["A"]
+    assert labs["B"]["text"] == "0.45s · 91m", labs["B"]
+    assert labs["C"]["text"] == "0.0s · 0m", labs["C"]
+    assert all(x["inInset"] for x in got["startLabels"]), "时间/距离数据标签必须在局部放大图里可见"
+    assert all(x["kept"] == "1" for x in got["startLabels"]), "3 个标签都要排在空位、不得互压"
+    assert abs(float(labs["A"]["d"]) - 40) < 1e-9, "标签 data-start-d 也要有值"
 
 
 def _run_node_maneuver(tmp_path, name, body):
@@ -870,8 +890,11 @@ def test_maneuver_page_copy_documents_delay_markers_and_staged_pid():
     js = _read("app.js")
     html = _read("index.html")
     assert "◇ 开始机动" in js and "delay_s" in js and "右下角插图" in js, "读图说明没写开始机动/局部放大"
+    assert "每个菱形旁直接标出「时间s · 距发射点m」" in js, "读图说明没写可见的时间/距离标签"
     assert "guidanceAutopilot.pid0" in js and "分段 PID" in js and "warmUpTime=1.0 s" in js, "2026-12-27 分段 PID 观察没落进说明"
     assert "◇ 开始机动（延迟结束）" in html and "右下为局部放大" in html, "卡片副标题没提示标点/inset"
+    assert "m3d-startlabel" in _read("app.css") and "paint-order:stroke" in _read("app.css"), "数据标签缺少卡片色描边（压在曲线上也得可读）"
     code = _code(_read("maneuver3d.js"))
-    for name in ("M.startPoint = function", "M.trackSlice = function", "M.insetRectOf = function", "M.delayFor = function", "function drawInset(", "function drawStartMark("):
+    for name in ("M.startPoint = function", "M.trackSlice = function", "M.insetRectOf = function", "M.delayFor = function", "M.packStartLabels = function", "function drawStartLabels(", "function drawInset(", "function drawStartMark("):
         assert name in code, f"maneuver3d.js 缺少 {name}"
+    assert "m3d-startlabel" in code and "secLabel(sp.t_s) + 's · '" in code, "inset 没写时间/距离数据标签"
