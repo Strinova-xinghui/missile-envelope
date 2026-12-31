@@ -4360,3 +4360,15 @@ svg 根下 title 数必须为 0，三个测试点各带 1 个 title 且文字含
 - 判据（tests/test_maneuver.py）：render 探针新增 `fill` 与 `trackColors`，断言三个测试标签分别等于各自曲线颜色、互不相同且非 `#555555`；copy 测试增 app.js 文案与 `fill: it.color`。`-k renders_start`/`-k page_copy` 通过；全量项数仍 859。
 - 真浏览器（live 2.63.0.47、13 弹）：`fill` 与各 `.m3d-track path` stroke 逐项相等（9X #36d32f、R-74M2 #388E3C、il_python_4 #dc5985 等），13 个 `data-kept=1` 无互压，截图可读。
 - 文档：`docs/MANEUVER-ENVELOPE.md` §15.4。
+- **上线（2026-12-28 13:41）**：提交 `12214f9`，lastest `332cc780`，云端 force run `52233258954` 成功（gh-pages `d3c3ebe1`）；线上 `maneuver3d.js` 56786 B = 工作区新版，含 `fill: it.color`。真浏览器线上 13 弹：13 个 `.m3d-startlabel` 全部 `data-kept=1`、`fill` 与各自曲线 stroke 一致（uk_aim132 #D32F2F、su_pl5e2 #2f5fd3、il_python_3 #a5dc59、9m #ab249a 等）；全量项数仍 859，`-k maneuver` 69/69。
+
+## 79. 2026-12-31 紧急加更：inset 改左下角 + 隐藏/显示开关；PL-15 双脉冲加「仅一级」独立点
+
+- **A. 局部放大图改左下角 + 开关**（`maneuver3d.js`）：`M.TOGGLE={w:118,h:21,gap:6,margin:12}`；`insetRectOf` 改为 x=rect.x+12（y = toggle.y-6-h，仍 270×184），不再贴右；`insetToggleRectOf` 固定于主画区左下角（rect.x+12, rect.bottom-12-21）。SVG `g.m3d-inset-toggle[role=button][tabindex=0]` 带方框✓/空框 + 「隐藏局部放大/显示局部放大」；状态 `host._m3dInsetHidden`，`M.insetHiddenOf/setInsetHidden/toggleInset`，点击或 Enter/Space 切换后 `M.redraw()`；隐藏只去掉 inset 及其局部轨迹/数据标签，主图开始机动标点/曲线与开关仍在。CSS `.m3d-toggle-bg`/`.m3d-inset-toggle`。图例、index.html 副标题、app.js 读图说明改「左下」并写明可隐藏/显示。旧 §15.1–15.4 的“右下角”位置被覆盖。
+- **B. PL-15 双脉冲的「只燃烧一级」独立点（远射性能散点）**：用户确认口径「实质上类似于一枚单独的弹，拥有独立坐标，选 PL-15 时就会同时添加这两个点」。
+  - `catalog.py`：`SCHEMA=4`；`stage1_point_of('cn_pl15')` = `{dv: vacuum_dv(stages[:1]), bc/gamma/ginv: bg.point_of_mass(entry, stages[0][1]), dry_kg: m1}`；只有 cn_pl15 行带可选 `stage1`；`bg.point_of_mass()` 新增（与 point_of 共用 _point，仅换燃尽质量）。
+  - 本地 2.62.0.21 重算 `results/missile_catalog.json`（schema 4）：主点 ΔV=1306.363, β=3063.965, γ=92.876, ginv=0.010767；仅一级 ΔV=1016.215, β=3475.926, γ=105.363, ginv=0.009491, dry_kg=135。
+  - `figs2d.js`：buildSel 选中 cn_pl15 且有 stage1 时自动再 push 一个独立点（inst=`cn_pl15~stage1`、label=`PL-15（仅一级）`、同色空心圆 hollow=true、独立 dv/bc/ginv（gamma 只在目录 stage1 里，figs2d 有零物理词检查）、title 标「只烧第一脉冲」）；`dots()` 支持 hollow（fill #ffffff / stroke=点色 / stroke-width 1.8 / data-hollow=1）；renderPlane、renderBg 均透传 hollow；旧归档无 stage1 时只画主点（向后兼容）。
+- **测试**：`test_catalog.py` +1（仅 PL-15 有 stage1、ΔV 更小、β 更大、ginv 更小、helper 一致）；`test_figs2d.py` +1 node 探针（两张图各 2 点、inst/hollow/填色/标题/坐标、无 stage1 回退 1 点、PL-12+PL-15 混合 3 点）；`tests/test_maneuver.py` math/render/copy 断言更新（左下方、`tog`、点击切换隐藏→显示循环、旧右下表述删掉）。全量项数 859→**861**（+2），后续 `make_dist --sync-docs` 更新计数。
+- **真浏览器**：live 数据 13 弹：左下方 inset、13 个彩色时间/距离标签；点开关后 inset 与 13 标签消失、主图 13 个标点仍在、按钮文案变「显示局部放大」，再点恢复。本地新 catalog 选 PL-15：ΔV–β 图 2 点（cn_pl15 实心 + cn_pl15~stage1 空心），标签 PL-15 / PL-15（仅一级），坐标 (1306.4,3064.0)/(1016.2,3475.9)；β–ginv 图同样 2 点（3064/3475.9, 0.01077/0.00949）。
+- 文档：`docs/MANEUVER-ENVELOPE.md` §15.5 + §16。

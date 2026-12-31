@@ -180,6 +180,17 @@ def point_of(entry, version: str | None = None) -> BgPoint:
     return _point(entry.key, params, m_dry, cx_aoa, cyk)
 
 
+def point_of_mass(entry, m_dry, version: str | None = None) -> BgPoint:
+    """同 point_of，但燃尽质量用给定值（2026-12-31 PL-15「只烧第一级」对照点用）。
+
+    只烧第一脉冲时，第二脉冲的装药没烧、仍在弹上，所以末质量 = 第一段烧完后的 m1；
+    β/γ 的分母（SD/SL/CxK/CxAoA/CyK）仍由内核 blk 取，公式与 point_of 共用 _point()。
+    """
+    params = solver.profile(entry.native, version)
+    cx_aoa, cyk = solver.body_aero(entry.native, version)
+    return _point(entry.key, params, float(m_dry), cx_aoa, cyk)
+
+
 def _point(key, params, m_dry, cx_aoa, cyk) -> BgPoint:
     d = float(params["caliber"])
     length = float(params["length"])

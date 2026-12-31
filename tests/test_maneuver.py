@@ -742,7 +742,7 @@ def test_maneuver_start_point_and_inset_math(tmp_path):
         "tr.delay_s=0.2; const sl1=M.trackSlice(tr,0.3).map(p=>p.map(x=>Math.round(x*1000)/1000));\n"
         "const sl2=M.trackSlice(tr,0.225).map(p=>p.map(x=>Math.round(x*1000)/1000));\n"
         "const sl9=M.trackSlice(tr,99).length;\n"
-        "const rect=M.rectOf(M.VIEW); const box=M.insetRectOf(rect); const inner=M.insetInnerOf(box);\n"
+        "const rect=M.rectOf(M.VIEW); const box=M.insetRectOf(rect); const inner=M.insetInnerOf(box); const tog=M.insetToggleRectOf(rect);\n"
         "const payload={track_alt_m:[1000],track_speed_ms:[300],track_duration_s:0.6,\n"
         "  missiles:[{key:'A',delay_s:1.2},{key:'B',delay_s:''}],\n"
         "  tracks:[{key:'A',label:'A',alt_m:1000,speed_ms:300,peak_n_g:5,n_cmd:10,t_end_s:0.6,left:[[0,0],[30,0],[60,0],[90,4],[120,10]]}]};\n"
@@ -752,7 +752,7 @@ def test_maneuver_start_point_and_inset_math(tmp_path):
         "  delayFor:[M.delayFor(payload,'A'),M.delayFor(payload,'B'),M.delayFor(payload,'Z')],\n"
         "  tk:{delay_s:tk.delay_s,t_end_s:tk.t_end_s}, startAtEnd:M.startPoint(tk),\n"
         "  place:place.map(s=>({x:s.x,y:s.y,kept:s.kept,text:s.text})),\n"
-        "  rect,box,inner}));\n",
+        "  rect,box,inner,tog}));\n",
         encoding="utf-8")
     proc = subprocess.run([node, str(script), str(js)], capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert proc.returncode == 0, proc.stderr[-800:]
@@ -776,13 +776,16 @@ def test_maneuver_start_point_and_inset_math(tmp_path):
     assert got["delayFor"] == [1.2, 0, 0]
     assert abs(got["tk"]["delay_s"] - 1.2) < 1e-9 and abs(got["tk"]["t_end_s"] - 0.6) < 1e-9, "trackFor 要带上 delay_s 与 t_end_s"
     assert got["startAtEnd"]["x"] == 120 and got["startAtEnd"]["z"] == 10
-    rect, box, inner = got["rect"], got["box"], got["inner"]
-    assert box["x"] > rect["x"] + rect["w"] / 2 and box["y"] > rect["y"] + rect["h"] / 2, "inset 必须落在右下象限"
-    assert box["x"] + box["w"] == rect["x"] + rect["w"] - M_INSET_MARGIN and box["y"] + box["h"] == rect["y"] + rect["h"] - M_INSET_MARGIN
+    rect, box, inner, tog = got["rect"], got["box"], got["inner"], got["tog"]
+    assert box["x"] == rect["x"] + M_INSET_MARGIN, "inset 必须贴左"
+    assert box["x"] + box["w"] < rect["x"] + rect["w"] / 2 and box["y"] > rect["y"] + rect["h"] / 2, "inset 必须落在左下象限"
+    assert box["y"] + box["h"] == tog["y"] - M_TOGGLE_GAP, "inset 要在开关按钮上方留一行"
+    assert tog["x"] == rect["x"] + M_INSET_MARGIN and tog["y"] + tog["h"] == rect["y"] + rect["h"] - M_INSET_MARGIN, "开关固定在左下角"
     assert inner["x"] > box["x"] and inner["y"] > box["y"] and inner["x"] + inner["w"] < box["x"] + box["w"] and inner["y"] + inner["h"] < box["y"] + box["h"]
 
 
 M_INSET_MARGIN = 12
+M_TOGGLE_GAP = 6
 
 
 _START_RENDER_PROBE = r"""
@@ -812,7 +815,7 @@ const res=M.render(host,data,[{key:'A',tag:null},{key:'B',tag:null},{key:'C',tag
 function walk(n,fn,out){fn(n);(n.children||[]).forEach(c=>walk(c,fn,out));}
 function cls(n){return String(n.attrs['class']||n.className||'');}
 const marks=[],insetMarks=[],paths=[],insetPaths=[],texts=[],groups=[],startLabels=[],trackColors={};
-function inInset(n){let p=n.parentNode; while(p){if(/m3d-inset/.test(cls(p))) return true; p=p.parentNode;} return false;}
+function inInset(n){let p=n.parentNode; while(p){if(/(^|\s)m3d-inset(\s|$)/.test(cls(p))) return true; p=p.parentNode;} return false;}
 walk(host,n=>{
   const c=cls(n);
   if(n.tagName==='G' && /(^|\s)m3d-inset(\s|$)/.test(c)) groups.push(n);
@@ -822,7 +825,7 @@ walk(host,n=>{
     (rec.where==='inset'?insetMarks:marks).push(rec);
   }
   if(n.tagName==='PATH' && /m3d-track/.test((n.parentNode&&cls(n.parentNode))||'')) paths.push(n);
-  if(n.tagName==='PATH'){let p=n.parentNode, ok=false; while(p){if(/m3d-inset/.test(cls(p))) ok=true; p=p.parentNode;} if(ok) insetPaths.push(n);}
+  if(n.tagName==='PATH'){let p=n.parentNode, ok=false; while(p){if(/(^|\s)m3d-inset(\s|$)/.test(cls(p))) ok=true; p=p.parentNode;} if(ok) insetPaths.push(n);}
   if(n.tagName==='TEXT' && /m3d-startlabel/.test(c)) startLabels.push({key:n.attrs['data-key'],t:n.attrs['data-start-t'],d:n.attrs['data-start-d'],kept:n.attrs['data-kept'],fill:n.attrs.fill,text:n.textContent,x:n.attrs.x,y:n.attrs.y,inInset:inInset(n)});
   if(n.tagName==='G' && /m3d-track/.test(c) && n.attrs['data-key']){const pth=(n.children||[]).find(k=>k.tagName==='PATH'); if(pth) trackColors[n.attrs['data-key']]=pth.attrs.stroke;}
   if(n.tagName==='TEXT') texts.push(n.textContent);
@@ -830,9 +833,24 @@ walk(host,n=>{
 })
 const inset=groups[0];
 const bg=inset?(inset.children||[]).find(n=>n.tagName==='RECT' && /m3d-inset-bg/.test(cls(n))):null;
-const out={res:{drawn:res.drawn,error:res.error,inset:res.inset||null},marks,insetMarks,pathCount:paths.length,insetPathCount:insetPaths.length,
+function findToggle(root){let tg=null; walk(root,n=>{ if(n.tagName==='G' && /m3d-inset-toggle/.test(cls(n))) tg=n; }); return tg;}
+function toggleInfo(g){ if(!g) return null; const rr=(g.children||[]).find(k=>k.tagName==='RECT'); return {hidden:g.attrs['data-hidden'],aria:g.attrs['aria-label'],pressed:g.attrs['aria-pressed'],text:(g.children||[]).filter(k=>k.tagName==='TEXT').map(k=>k.textContent).join(''),hasClick:typeof g.onclick==='function',rect:rr?{x:rr.attrs.x,y:rr.attrs.y,w:rr.attrs.width,h:rr.attrs.height}:null}; }
+function scan(root){ let o={insetGroups:0,labels:0,mainMarks:0,toggle:null}; walk(root,n=>{const c=cls(n); if(n.tagName==='G' && /(^|\s)m3d-inset(\s|$)/.test(c)) o.insetGroups++; if(n.tagName==='TEXT' && /m3d-startlabel/.test(c)) o.labels++; if(n.tagName==='G' && /m3d-startmark/.test(c) && n.attrs['data-where']==='main') o.mainMarks++;}); o.toggle=toggleInfo(findToggle(root)); return o; }
+const toggleEl0=findToggle(host);
+const out={res:{drawn:res.drawn,error:res.error,inset:res.inset||null,insetHidden:res.insetHidden},toggle:toggleInfo(toggleEl0),marks,insetMarks,pathCount:paths.length,insetPathCount:insetPaths.length,
   insetGroup:!!inset,bg:bg?{x:bg.attrs.x,y:bg.attrs.y,w:bg.attrs.width,h:bg.attrs.height}:null,texts,startLabels,trackColors,title:(texts||[]).filter(t=>t.indexOf('开始机动')>=0).slice(0,8)};
-// zoom 后 inset 位置不应变（固定在右下角），主图 marks 会随缩放移动
+var cyc={};
+if(toggleEl0 && typeof toggleEl0.onclick==='function'){
+  toggleEl0.onclick({stopPropagation:function(){},preventDefault:function(){}});
+  cyc.hidden=scan(host);
+  let tg2=findToggle(host);
+  if(tg2 && typeof tg2.onclick==='function'){
+    tg2.onclick({stopPropagation:function(){},preventDefault:function(){}});
+    cyc.shown=scan(host);
+  }
+}
+out.cycle=cyc;
+// zoom 后 inset 位置不应变（固定在左下角），主图 marks 会随缩放移动
 const b1=bg?{x:bg.attrs.x,y:bg.attrs.y}:null;
 M.zoomSet(host,2.5,30,20);
 const host2=E('div'); const res2=M.render(host2,data,[{key:'A',tag:null},{key:'B',tag:null},{key:'C',tag:null}],'A',1000,300);
@@ -843,7 +861,7 @@ process.stdout.write(JSON.stringify(out));
 """
 
 
-def test_maneuver3d_renders_start_markers_and_lower_right_inset(tmp_path):
+def test_maneuver3d_renders_start_markers_and_lower_left_inset_toggle(tmp_path):
     got = _run_node_maneuver(tmp_path, "p_start_render.js", _START_RENDER_PROBE)
     assert got["res"]["drawn"] == 3 and got["res"]["error"] is None, got["res"]
     assert len(got["marks"]) == 3, "每条已选轨迹都要有一个主图开始机动标点"
@@ -857,11 +875,23 @@ def test_maneuver3d_renders_start_markers_and_lower_right_inset(tmp_path):
     assert got["insetGroup"] is True and got["res"]["inset"] is not None
     bg = got["bg"]
     assert bg is not None and float(bg["w"]) > 100 and float(bg["h"]) > 100
-    assert float(bg["x"]) > 52 + 572 / 2 and float(bg["y"]) > 34 + 474 / 2, "局部放大图要在主画区右下角"
+    assert abs(float(bg["x"]) - (52 + M_INSET_MARGIN)) < 1e-6, "局部放大图要贴主画区左下角"
+    assert float(bg["x"]) < 52 + 572 / 2 and float(bg["y"]) > 34 + 474 / 2, "局部放大图要在主画区左下角"
     assert got["insetPathCount"] == 3, "inset 应该画 3 条局部轨迹"
     assert got["texts"] and any("开始机动位置（局部放大）" in t for t in got["texts"]), "inset 要有标题"
     assert any("延迟结束" in t or "开始机动 =" in t for t in got["texts"]), "图例要说明菱形 = 开始机动"
-    assert got["zoomSameInset"] is True, "主图缩放时 inset 必须固定在右下角"
+    assert got["zoomSameInset"] is True, "主图缩放时 inset 必须固定在左下角"
+    tg = got["toggle"]
+    assert tg is not None and tg["text"] == "隐藏局部放大" and tg["hidden"] == "0", tg
+    assert tg["hasClick"] is True and tg["pressed"] == "true" and tg["aria"] == "隐藏局部放大图", tg
+    assert abs(float(tg["rect"]["x"]) - (52 + M_INSET_MARGIN)) < 1e-6 and abs(float(tg["rect"]["y"]) + float(tg["rect"]["h"]) - (34 + 474 - M_INSET_MARGIN)) < 1e-6, "开关要固定在左下角"
+    cyc = got["cycle"]
+    assert cyc["hidden"]["insetGroups"] == 0 and cyc["hidden"]["labels"] == 0, "点开关后 inset、局部轨迹、数据标签都要隐藏"
+    assert cyc["hidden"]["mainMarks"] == 3, "隐藏 inset 不能藏掉主图开始机动标点"
+    assert cyc["hidden"]["toggle"]["text"] == "显示局部放大" and cyc["hidden"]["toggle"]["hidden"] == "1", cyc["hidden"]["toggle"]
+    assert cyc["hidden"]["toggle"]["pressed"] == "false" and cyc["hidden"]["toggle"]["aria"] == "显示局部放大图"
+    assert cyc["shown"]["insetGroups"] == 1 and cyc["shown"]["labels"] == 3, "再点开关要恢复 inset 与标签"
+    assert cyc["shown"]["toggle"]["text"] == "隐藏局部放大" and cyc["shown"]["toggle"]["hidden"] == "0"
     ins = got["res"]["inset"]
     assert ins["t_cut_s"] > 0.45 and ins["t_cut_s"] <= 0.6
     labs = {x["key"]: x for x in got["startLabels"]}
@@ -894,14 +924,19 @@ def _run_node_maneuver(tmp_path, name, body):
 def test_maneuver_page_copy_documents_delay_markers_and_staged_pid():
     js = _read("app.js")
     html = _read("index.html")
-    assert "◇ 开始机动" in js and "delay_s" in js and "右下角插图" in js, "读图说明没写开始机动/局部放大"
+    assert "◇ 开始机动" in js and "delay_s" in js and "左下角插图" in js, "读图说明没写开始机动/局部放大"
+    assert "左下角按钮可隐藏/显示" in js, "读图说明没写左下角隐藏/显示开关"
     assert "每个菱形旁直接标出「时间s · 距发射点m」" in js, "读图说明没写可见的时间/距离标签"
     assert "标签文字颜色与该弹曲线一致" in js, "读图说明没写标签颜色含义"
     assert "guidanceAutopilot.pid0" in js and "分段 PID" in js and "warmUpTime=1.0 s" in js, "2026-12-27 分段 PID 观察没落进说明"
-    assert "◇ 开始机动（延迟结束）" in html and "右下为局部放大" in html, "卡片副标题没提示标点/inset"
+    assert "◇ 开始机动（延迟结束）" in html and "左下为局部放大（可隐藏/显示）" in html, "卡片副标题没提示标点/inset/开关"
     assert "m3d-startlabel" in _read("app.css") and "paint-order:stroke" in _read("app.css"), "数据标签缺少卡片色描边（压在曲线上也得可读）"
     code = _code(_read("maneuver3d.js"))
     for name in ("M.startPoint = function", "M.trackSlice = function", "M.insetRectOf = function", "M.delayFor = function", "M.packStartLabels = function", "function drawStartLabels(", "function drawInset(", "function drawStartMark("):
         assert name in code, f"maneuver3d.js 缺少 {name}"
     assert "m3d-startlabel" in code and "secLabel(sp.t_s) + 's · '" in code, "inset 没写时间/距离数据标签"
     assert "fill: it.color" in code, "inset 数据标签没有用对应曲线的颜色"
+    for name in ("M.insetToggleRectOf = function", "M.insetHiddenOf = function", "M.setInsetHidden = function", "M.toggleInset = function", "function drawInsetToggle("):
+        assert name in code, f"maneuver3d.js 缺少 {name}"
+    assert "m3d-inset-toggle" in code and "隐藏局部放大" in code and "显示局部放大" in code, "inset 左下角没有隐藏/显示开关"
+    assert "m3d-inset-toggle" in _read("app.css"), "开关缺少 CSS"

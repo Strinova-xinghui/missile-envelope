@@ -223,3 +223,18 @@ def test_display_names_come_from_upstream(rec):
     for native, want in (("il_pyton_4", "Python 4"), ("il_derby", "Derby"),
                          ("cn_pl15", "PL-15"), ("cn_pl12", "PL-12")):
         assert rows[native]["label"] == want, f"{native} 的显示名应是 {want}"
+
+
+def test_pl15_stage1_point_is_independent_and_only_on_pl15(rec):
+    """2026-12-31 紧急加更：PL-15 双脉冲额外给一个「只烧第一级」的独立坐标（仅 cn_pl15 有）。"""
+    rows = {m['key']: m for m in rec['missiles']}
+    pl = rows['cn_pl15']
+    s = pl.get('stage1')
+    assert isinstance(s, dict) and set(s) == {'dv', 'bc', 'gamma', 'ginv', 'dry_kg'}, s
+    assert s == catalog.stage1_point_of('cn_pl15'), 'stage1 必须与独立 helper 逐值一致'
+    assert s['dv'] < pl['dv'], '只烧第一级的 ΔV 必须小于双脉冲全燃'
+    assert s['bc'] > pl['bc'] and s['ginv'] < pl['ginv'], '第一级烧完后第二级装药还在弹上，β/γ 与全燃不同'
+    assert s['dry_kg'] > 0 and s['dv'] > 0 and s['bc'] > 0
+    assert all('stage1' not in m for k, m in rows.items() if k != 'cn_pl15'), '当前口径只给 PL-15 加这个对照点'
+    assert catalog.stage1_point_of('cn_pl12') is None
+    assert catalog.stage1_point_of('cn_pl15') == s, '默认版本上与 helper 逐值一致'

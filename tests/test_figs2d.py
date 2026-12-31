@@ -727,3 +727,84 @@ def test_figs2d_nstar_levels_come_from_figures(tmp_path):
     fewer = _LEVELS[:-1]
     assert _level_set_problems(fewer), "少一条层竟然没被抓到 —— 这条反证是空跑"
     print("[figs2d] 反证：层集合少一条（%s）被抓到 ✓" % _LEVELS[-1])
+
+
+_PL15_POINT_PROBE = r"""
+const fs=require('fs');
+function E(t){return {tagName:String(t).toUpperCase(),children:[],attrs:{},style:{},className:'',textContent:'',
+  appendChild(c){c.parentNode=this;this.children.push(c);return this},
+  removeChild(c){const i=this.children.indexOf(c);if(i>=0)this.children.splice(i,1);return c},
+  setAttribute(k,v){this.attrs[k]=String(v)},getAttribute(k){return this.attrs[k]||null},
+  addEventListener(){},get firstChild(){return this.children[0]||null}};}
+global.window=global;
+global.document={createElementNS:(ns,t)=>E(t),createElement:t=>E(t),createTextNode:t=>({nodeValue:t})};
+const F=require(process.argv[2]);
+const spec=JSON.parse(fs.readFileSync(process.argv[3],'utf8'));
+function walk(n,fn){fn(n);(n.children||[]).forEach(c=>walk(c,fn));}
+function cls(n){return String(n.attrs['class']||n.className||'');}
+function readPoints(root){
+  const out=[];
+  walk(root,n=>{
+    if(n.tagName!=='G' || !/(^|\s)pt(\s|$)/.test(cls(n))) return;
+    const c=(n.children||[]).find(k=>k.tagName==='CIRCLE');
+    if(!c) return;
+    const title=(c.children||[]).find(k=>k.tagName==='TITLE');
+    out.push({key:n.attrs['data-key'],inst:n.attrs['data-inst'],fill:c.attrs.fill,stroke:c.attrs.stroke,
+      hollow:c.attrs['data-hollow'],cx:c.attrs.cx,cy:c.attrs.cy,title:title?title.textContent:''});
+  });
+  return out;
+}
+function readTexts(root){const out=[];walk(root,n=>{if(n.tagName==='TEXT'&&n.textContent)out.push(n.textContent);});return out;}
+const out={};
+[['with',spec.withStage],['without',spec.withoutStage]].forEach(function(pair){
+  ['plane','bg'].forEach(function(kind){
+    const h=E('div');
+    const api=F.mount(h,{kind:kind,catalog:pair[1],notes:[]});
+    api.setSelection(['cn_pl15']);
+    out[pair[0]+'_'+kind]={points:readPoints(h),texts:readTexts(h)};
+  });
+});
+const h2=E('div');
+const api2=F.mount(h2,{kind:'plane',catalog:spec.withStage,notes:[]});
+api2.setSelection(['PL-12','cn_pl15']);
+out.mixed=readPoints(h2);
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def test_pl15_stage1_auto_adds_a_separate_hollow_point_when_pl15_selected(tmp_path):
+    """2026-12-31 用户口径：PL-15「只烧第一级」像一枚独立弹（独立坐标）；选 PL-15 时自动同时加这两个点。"""
+    node = _node()
+    if not node:
+        pytest.skip("本机没有 node")
+    cat = _catalog()
+    rows = {m["key"]: m for m in cat["missiles"]}
+    pl15 = rows["cn_pl15"]
+    assert isinstance(pl15.get("stage1"), dict), "catalog 里没有 PL-15 stage1 对照点（先跑 catalog.write_json）"
+    base = {"reference": cat["reference"], "style": cat.get("style"), "standard": "PL-12"}
+    pl12 = rows["PL-12"]
+    with_stage = dict(base, missiles=[pl12, pl15])
+    no_stage_row = {k: v for k, v in pl15.items() if k != "stage1"}
+    without_stage = dict(base, missiles=[pl12, no_stage_row])
+    spec = tmp_path / "pl15_points.json"
+    spec.write_text(json.dumps({"withStage": with_stage, "withoutStage": without_stage}), encoding="utf-8")
+    script = tmp_path / "p_pl15_points.js"
+    script.write_text(_PL15_POINT_PROBE, encoding="utf-8")
+    proc = subprocess.run([node, str(script), str(JS), str(spec)],
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert proc.returncode == 0, proc.stderr[-1200:]
+    got = json.loads(proc.stdout)
+    for kind in ("plane", "bg"):
+        pts = got["with_" + kind]["points"]
+        assert len(pts) == 2 and {p["key"] for p in pts} == {"cn_pl15"}, pts
+        by = {p["inst"]: p for p in pts}
+        assert set(by) == {"cn_pl15", "cn_pl15~stage1"}, by
+        main, extra = by["cn_pl15"], by["cn_pl15~stage1"]
+        assert main["hollow"] == "0" and extra["hollow"] == "1", "仅一级点要用空心圆区分"
+        assert extra["fill"] == "#ffffff" and extra["stroke"] != "#ffffff" and main["fill"] != "#ffffff"
+        assert "仅一级" in extra["title"] and "只烧第一脉冲" in extra["title"], extra["title"]
+        assert "仅一级" in " ".join(got["with_" + kind]["texts"]), "图上要有 PL-15（仅一级）标签"
+        assert (float(main["cx"]), float(main["cy"])) != (float(extra["cx"]), float(extra["cy"])), "两个点必须有独立坐标"
+    assert len(got["without_plane"]["points"]) == 1, "旧归档/旧目录没有 stage1 字段时退回单个全燃点"
+    assert len(got["mixed"]) == 3, "选 PL-12 + PL-15 ⇒ PL-12 + PL-15 全燃 + PL-15 仅一级 = 3 个点"
+    assert {p["inst"] for p in got["mixed"]} == {"PL-12", "cn_pl15", "cn_pl15~stage1"}

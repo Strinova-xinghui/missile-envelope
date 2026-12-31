@@ -528,3 +528,50 @@ app.js 读图说明补「标签文字颜色与该弹曲线一致」。
 各自曲线颜色、三者互不相同、且不是统一文字色 `#555555`；copy 测试增「标签文字颜色与该弹曲线一致」与 `fill: it.color` 契约。
 真浏览器（live 2.63.0.47 数据、13 弹选择）：13 个标签的 fill 与各自曲线 stroke 逐项相等（如 9X #36d32f、R-74M2 #388E3C、
 il_python_4 #dc5985）；13 个 `data-kept=1` 仍全部无互压，截图确认可读。
+
+### 15.5 2026-12-31 紧急加更：局部放大图改到左下角 + 左下角隐藏/显示开关
+
+用户口径：「局部放大图改为左下角且在左下角添加隐藏/显示开关」。
+
+- `M.TOGGLE = { w: 118, h: 21, gap: 6, margin: 12 }`；`M.insetRectOf()` 改为 `x = rect.x + 12`、
+  `bottom = toggle.y - 6`（贴左；box y=285、h=184、w=270 不变），即左下角；`M.insetToggleRectOf(rect)`
+  返回左下角按钮矩形（x=rect.x+12, y=rect.bottom-12-21）—— inset 与开关都固定在左下角且不随主图缩放。
+  （§15.1–15.4 里“右下角”的旧位置口径由本节取代。）
+- 开关是 SVG 内 `g.m3d-inset-toggle[role=button][tabindex=0]`（`aria-pressed`/`aria-label`），带小方框 + ✓/空框
+  + 文案「隐藏局部放大」/「显示局部放大」；点一下（或键盘 Enter/Space）切换。状态按宿主存
+  `host._m3dInsetHidden`（默认 false；跨重画/切弹保留），helper：`M.insetHiddenOf / setInsetHidden / toggleInset`。
+  隐藏时只不画 inset 及其轨迹/数据标签；主图开始机动菱形/曲线/开关本身仍在；再点恢复。
+- CSS：`.m3d-inset-toggle{cursor:pointer}`、`.m3d-toggle-bg{fill:var(--card);stroke:var(--line);stroke-width:1}`、
+  focus 边框 `var(--accent)`（不写色值）。
+- 文案：图例第三行改「左下局部放大（可隐藏）标时间/距离，颜色同曲线」；index.html 副标题改「左下为局部放大（可隐藏/显示）」；
+  app.js 读图说明「左下角插图…左下角按钮可隐藏/显示」。
+- 判据：math 测试验 `tog` 在左下角、`box.y+box.h == tog.y-6`；render 测试点击开关后 `insetGroups=0`、
+  `labels=0`、`mainMarks=3`、文案变「显示局部放大」；再点恢复 `insetGroups=1`、`labels=3`；copy 测试锁新文案/helpers/CSS。
+  真浏览器（live 数据 13 弹）实测：隐藏后 inset 与 13 个标签消失、文案变「显示局部放大」；再点恢复。
+
+## 16. 2026-12-31 紧急加更：远射性能散点里的 PL-15 双脉冲「仅一级」独立点
+
+用户口径：「针对 PL-15 双脉冲导弹额外考虑只燃烧一级的情况作为单独点」→ 经确认：**在远射性能散点图里**，
+「仅一级」实质上类似一枚单独的弹、拥有独立坐标；**选 PL-15 时会同时自动添加这两个点**（全燃主点 + 仅一级点）。
+
+- **数据（`catalog.py` / `bg.py`，只加派生字段，不改主字段）**：
+  - `bg.point_of_mass(entry, m_dry, version)`：与 `point_of` 共用 `_point()`，只把燃尽质量换成给定值。
+  - `catalog.stage1_point_of(native, version)`：仅 `cn_pl15`、且 `stages_of` ≥2 时返回
+    `{dv, bc, gamma, ginv, dry_kg}`：ΔV = `mapping.vacuum_dv(stages[:1])`（只第一段推进）；第一段烧完后第二段装药还在弹上 ⇒
+    `m_dry = stages[0][1]`，β/γ 走 `bg.point_of_mass`。其他弹返回 None。
+  - `catalog.SCHEMA` 3→**4**；`cn_pl15` 行新可选字段 `stage1`（其余行不变；旧归档没有该字段仍可用）。
+  - 本地 2.62.0.21 重算结果（也写入 `results/missile_catalog.json`）：全燃 `ΔV=1306.363, β=3063.965, γ=92.876, ginv=0.010767`；
+    **仅一级** `ΔV=1016.215, β=3475.926, γ=105.363, ginv=0.009491, dry_kg=135`。
+- **前端（`figs2d.js`）**：
+  - `buildSel()` 在压入 PL-15 主点后，若该行有有限 `stage1`：克隆一份，`inst = id+'~stage1'`、
+    `label = 主label+'（仅一级）'`、dv/bc/ginv 用 stage1 的独立坐标（gamma 只在目录/后端 stage1 里保存，figs2d 的零物理词检查不允许前端出现 gamma）、`hollow: true`、
+    `title = 标签 + ' · 只烧第一脉冲'`（renderPlane/renderBg 再自动追加本图的 ΔV/β 或 β/ginv）；颜色同主点，但空心圆区分。
+  - `dots()` 支持 `hollow`：fill `#ffffff`、stroke = 该点颜色、stroke-width 1.8、`data-hollow=1`（主点仍是实心）；
+    `renderPlane` / `renderBg` 都传 `hollow`，因此 **ΔV–β 与 β–ginv 两张散点都同时出两个点**。
+  - 旧归档里没有 `stage1` 字段 → 只画全燃点（向后兼容；本轮不重算旧 `versions/<tag>/catalog.json`）。
+- **判据**：`test_catalog.py` 增 `test_pl15_stage1_point_is_independent_and_only_on_pl15`（仅 PL-15 有、
+  stage1<主点 ΔV、β 更大、ginv 更小、helper 逐值一致）；`test_figs2d.py` 增 node 探针
+  `test_pl15_stage1_auto_adds_a_separate_hollow_point_when_pl15_selected`（两张图各 2 点、main/仅一级 inst、hollow/填色/标题/
+  坐标不同、无 stage1 时退回 1 点、PL-12+PL-15 混合 3 点）。真浏览器（本地新 catalog）选 PL-15：
+  ΔV–β 图 2 点 `cn_pl15`（实心）+`cn_pl15~stage1`（空心），标签 `PL-15` / `PL-15（仅一级）`，坐标 1306.4/3064.0 与 1016.2/3475.9；
+  图2 同样 2 点（β 3064/3475.9，ginv 0.01077/0.00949）。

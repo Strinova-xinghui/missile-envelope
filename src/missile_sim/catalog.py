@@ -37,7 +37,9 @@ from .spec import RESULT_DIR, VERSION_28
 #: 2 = `label` 改成**游戏自己的显示名**（用户 2026-12-04「命名按上游来」）；`key` 不变，数值不变。
 #: 3 = `solver` 块多一个 `data_version`（这份目录用的是哪一版数据）+ 上游版本时行里多一个
 #:     `metadata_version`（seeker/resource 这类元信息仍取自内核那一版）。数值一个都没动。
-SCHEMA = 3
+#: 4 = cn_pl15 行多一个可选 `stage1`（「只烧第一脉冲」独立对照点，2026-12-31 用户紧急加更）；
+#:     其余行与既有主字段不变。旧消费者/旧归档没有这个字段照常工作。
+SCHEMA = 4
 
 #: 产物名（`results/` 下）。
 NAME = "missile_catalog.json"
@@ -106,6 +108,26 @@ def key_of(native: str) -> str:
     return e.key if e else str(native)
 
 
+def stage1_point_of(native: str, version: str | None = None) -> dict | None:
+    """PL-15 的「只烧第一级」对照坐标（独立点；2026-12-31 用户口径）。
+
+    仅 cn_pl15：只燃第一段推进 ⇒ ΔV 用第一阶段的齐奥尔科夫斯基增量（mapping.vacuum_dv(第一段)），
+    第一段烧完后第二段装药还在弹上 ⇒ 末质量取 stages[0][1]，β/γ 走 bg.point_of_mass()
+    （分母照旧由内核 blk 的 SD/SL/CxK/CxAoA/CyK 决定）。非双脉冲/其它弹返回 None。
+    """
+    if str(native) != "cn_pl15":
+        return None
+    params = solver.profile(native, version)
+    stages = mapping.stages_of(params)
+    if len(stages) < 2:
+        return None
+    m1 = float(stages[0][1])
+    point = bg.point_of_mass(_Entry(key=key_of(native), native=str(native)), m1, version)
+    return {"dv": float(mapping.vacuum_dv(stages[:1])),
+            "bc": float(point.beta), "gamma": float(point.gamma),
+            "ginv": float(bg.ginv_of(point.gamma)), "dry_kg": m1}
+
+
 def build(version: str | None = None) -> dict:
     """算全表并返回目录记录（不落盘）。实测 2.59.0.28：168 条里 159 可算，约 2~8 s。
 
@@ -153,8 +175,12 @@ def build(version: str | None = None) -> dict:
             unsupported.append({**row, "reason": "需要动态解算",
                                 "kernel_reason": f"{type(exc).__name__}: {exc}"})
             continue
-        missiles.append({**row, "dv": metrics.dv, "bc": metrics.bc,
-                         "gamma": point.gamma, "ginv": bg.ginv_of(point.gamma)})
+        out_row = {**row, "dv": metrics.dv, "bc": metrics.bc,
+                   "gamma": point.gamma, "ginv": bg.ginv_of(point.gamma)}
+        extra = stage1_point_of(native, version)
+        if extra is not None:
+            out_row["stage1"] = extra
+        missiles.append(out_row)
     ident = solver.identity(data_version)
     return {
         "schema": SCHEMA,
