@@ -416,16 +416,30 @@
     return out;
   };
 
-  /* 右下角局部放大图的布局：固定在主画区右下角、不随主图缩放漂移。
-   * 用户口径「在轨迹最不容易到达的右下角放这些位置的局部放大图」。
-   * （左转轨迹 x 大时 z 已升得很高，右下本来就空；inset 背景是不透明卡片色。） */
+  /* 局部放大图的布局（2026-12-31 用户紧急口径：从右下角改到左下角，并在左下角加隐藏/显示开关）。
+   * 固定在主画区左下角、不随主图缩放漂移；下方留一行给开关按钮（始终在左下角）。
+   * inset 背景是不透明卡片色。 */
   M.INSET = { w: 270, h: 184, margin: 12, left: 30, right: 8, top: 22, bottom: 24 };
+  M.TOGGLE = { w: 118, h: 21, gap: 6, margin: 12 };
+  M.insetToggleRectOf = function (rect) {
+    var r = rect || M.rectOf(M.VIEW), t = M.TOGGLE;
+    return { x: r.x + t.margin, y: r.y + r.h - t.margin - t.h, w: t.w, h: t.h };
+  };
   M.insetRectOf = function (rect, opt) {
     var r = rect || M.rectOf(M.VIEW);
     var w = Math.min((opt && opt.w) || M.INSET.w, Math.max(140, r.w - 24));
     var h = Math.min((opt && opt.h) || M.INSET.h, Math.max(120, r.h - 24));
-    return { x: r.x + r.w - w - M.INSET.margin,
-             y: r.y + r.h - h - M.INSET.margin, w: w, h: h };
+    var bottom = r.y + r.h - M.TOGGLE.margin - M.TOGGLE.h - M.TOGGLE.gap;
+    return { x: r.x + M.TOGGLE.margin, y: bottom - h, w: w, h: h };
+  };
+  /* 隐藏/显示状态按宿主记（和缩放一样，重画/切导弹不丢）。默认显示。 */
+  M.insetHiddenOf = function (host) { return !!(host && host._m3dInsetHidden); };
+  M.setInsetHidden = function (host, hidden) {
+    if (host) { host._m3dInsetHidden = !!hidden; }
+    return M.insetHiddenOf(host);
+  };
+  M.toggleInset = function (host) {
+    return M.setInsetHidden(host, !M.insetHiddenOf(host));
   };
   M.insetInnerOf = function (box) {
     var s = M.INSET;
@@ -635,7 +649,32 @@
     el(g, 'text', { x: x + 30, y: y + 16, fill: st.text, 'font-size': 9 },
        '多弹多色，末端标 key 与峰值过载；基准弹加粗');
     el(g, 'text', { x: x + 30, y: y + 31, fill: st.text, 'font-size': 9 },
-       '◇ 开始机动 = 延迟结束；右下局部放大标时间/距离，标签颜色同曲线');
+       '◇ 开始机动 = 延迟结束；左下局部放大（可隐藏）标时间/距离，颜色同曲线');
+    return g;
+  }
+
+  /* 左下角隐藏/显示开关（2026-12-31）：点击切换 inset 是否绘制；按钮永远固定在主画区左下角。
+   * 用 SVG 内的 g[role=button]，不写色值（CSS 变量）；键盘 Enter/Space 也能切。 */
+  function drawInsetToggle(svg, rect, st, hidden) {
+    var tr = M.insetToggleRectOf(rect);
+    var g = el(svg, 'g', {
+      'class': 'm3d-inset-toggle', 'data-hidden': hidden ? '1' : '0',
+      role: 'button', tabindex: '0', 'aria-pressed': hidden ? 'false' : 'true',
+      'aria-label': hidden ? '显示局部放大图' : '隐藏局部放大图'
+    });
+    el(g, 'rect', { x: tr.x, y: tr.y, width: tr.w, height: tr.h, rx: 4, 'class': 'm3d-toggle-bg' });
+    var bx = tr.x + 8, by = tr.y + tr.h / 2 - 4.5;
+    el(g, 'rect', { x: bx, y: by, width: 9, height: 9, rx: 1.2, fill: 'none',
+                    stroke: st.text, 'stroke-width': 1 });
+    if (!hidden) {
+      el(g, 'path', { d: 'M ' + fmt(bx + 1.8, 1) + ' ' + fmt(by + 4.5, 1) + ' L ' +
+                          fmt(bx + 4.0, 1) + ' ' + fmt(by + 6.8, 1) + ' L ' +
+                          fmt(bx + 7.4, 1) + ' ' + fmt(by + 2.2, 1),
+                      fill: 'none', stroke: st.text, 'stroke-width': 1.25,
+                      'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    }
+    el(g, 'text', { x: tr.x + 23, y: tr.y + 14.2, fill: st.text, 'font-size': 9.2 },
+       hidden ? '显示局部放大' : '隐藏局部放大');
     return g;
   }
 
@@ -800,8 +839,8 @@
     return markers.length;
   }
 
-  /* 右下角局部放大：把「发射点 → 开始机动 → 之后一小段」单独等比例放大。
-   * 主图等比缩放，局部窗仍 x/z 共用一个比例（不把圆弧拉歪）；窗口固定在图框内右下角。 */
+  /* 左下角局部放大：把「发射点 → 开始机动 → 之后一小段」单独等比例放大。
+   * 主图等比缩放，局部窗仍 x/z 共用一个比例（不把圆弧拉歪）；窗口固定在图框内左下角（上方留一行开关）。 */
   function drawInset(svg, rect, picked, colorOf, baseIdx, st, payload) {
     if (!picked.length) { return null; }
     var box = M.insetRectOf(rect), inner = M.insetInnerOf(box);
@@ -1034,9 +1073,27 @@
                      color: color });
       });
       drawEnd(plotted, fit, rect, items, st, baseIdx);
-      var insetInfo = drawInset(svg, rect, picked, colorOf, baseIdx, st, payload);
+      var insetHidden = M.insetHiddenOf(host);
+      out.insetHidden = insetHidden;
+      var insetInfo = insetHidden ? null : drawInset(svg, rect, picked, colorOf, baseIdx, st, payload);
       if (insetInfo) {
         out.inset = { rect: insetInfo.rect, inner: insetInfo.inner, t_cut_s: insetInfo.t_cut_s };
+      }
+      if (picked.length) {
+        var toggleG = drawInsetToggle(svg, rect, st, insetHidden);
+        var switchInset = function (ev) {
+          if (ev && ev.stopPropagation) { ev.stopPropagation(); }
+          if (ev && ev.preventDefault) { ev.preventDefault(); }
+          M.toggleInset(host);
+          M.redraw();
+        };
+        toggleG.onclick = switchInset;
+        toggleG.onmousedown = function (ev) { if (ev && ev.stopPropagation) { ev.stopPropagation(); } };
+        toggleG.ondblclick = function (ev) { if (ev && ev.stopPropagation) { ev.stopPropagation(); } };
+        toggleG.onkeydown = function (ev) {
+          var k = ev && ev.key;
+          if (k === 'Enter' || k === ' ' || k === 'Spacebar') { switchInset(ev); }
+        };
       }
       drawLegend(labels, rect, st);
 

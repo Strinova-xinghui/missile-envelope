@@ -418,18 +418,22 @@
       // 也就是用户截图里"鼠标放下去显示的不是这个点"的那个 bug。
       var g = el(svg, 'g', { 'class': 'pt', 'data-key': String(it.key),
                             'data-inst': String(it.inst || it.key) });
-      var c = el(g, 'circle', { cx: p.x, cy: p.y, r: st.point_r, fill: it.color,
-                                stroke: '#ffffff', 'stroke-width': 0.9 });
+      var baseFill = it.hollow ? '#ffffff' : it.color;
+      var baseStroke = it.hollow ? it.color : '#ffffff';
+      var baseSW = it.hollow ? 1.8 : 0.9;
+      var c = el(g, 'circle', { cx: p.x, cy: p.y, r: st.point_r, fill: baseFill,
+                                stroke: baseStroke, 'stroke-width': baseSW,
+                                'data-hollow': it.hollow ? '1' : '0' });
       el(c, 'title', {}, it.title || it.label);
       if (c.addEventListener) {
         var r0 = st.point_r, r1 = r0 + 2.0;
         c.addEventListener('pointerenter', function () {
           c.setAttribute('r', r1);
-          c.setAttribute('stroke-width', '1.8');
+          c.setAttribute('stroke-width', String(baseSW + 0.9));
         });
         c.addEventListener('pointerleave', function () {
           c.setAttribute('r', r0);
-          c.setAttribute('stroke-width', '0.9');
+          c.setAttribute('stroke-width', String(baseSW));
         });
       }
       if (g.style) { g.style.cursor = 'pointer'; }
@@ -521,6 +525,7 @@
     var items = (points || []).map(function (p) {
       var inst = p.inst || p.key;
       return { key: p.key, inst: inst, label: p.label || p.key, x: +p.dv, y: +p.bc,
+               hollow: !!p.hollow,
                color: p.color || ((st.base && inst === st.base) ? st.base_color : st.point_color),
                title: (p.title ? p.title : ((p.full_name || p.key) + (p.label && p.label !== p.key ? '（' + p.label + '）' : ''))) + '　ΔV=' + (+p.dv).toFixed(1)
                       + '，β=' + (+p.bc).toFixed(1) };
@@ -688,6 +693,7 @@
     var items = (rows || []).map(function (r) {
       var inst = r.inst || r.key;
       return { key: r.key, inst: inst, label: r.label || r.key, x: +r.bc, y: +r.ginv,
+               hollow: !!r.hollow,
                color: r.color || ((st.base && inst === st.base) ? st.base_color : st.point_color),
                title: (r.title ? r.title : ((r.full_name || r.key) + (r.label && r.label !== r.key ? '（' + r.label + '）' : ''))) + '　β=' + (+r.bc).toFixed(1)
                       + '，ginv=' + (+r.ginv).toFixed(5) };
@@ -763,6 +769,21 @@
         }
         if (pal[id]) { o.color = pal[id]; }
         out.push(o);
+        // 2026-12-31 用户口径：PL-15 双脉冲的「只烧第一级」像一枚单独弹一样拥有独立坐标，
+        // 选 PL-15 时自动同时添加这两个点（全燃主点 + 空心仅一级对照点）。其它弹没有这个字段。
+        if (String(m.key) === 'cn_pl15' && m.stage1 && typeof m.stage1 === 'object') {
+          var s1 = m.stage1;
+          if (isFinite(+s1.dv) && isFinite(+s1.bc) && isFinite(+s1.ginv)) {
+            var o1 = {};
+            Object.keys(o).forEach(function (k) { o1[k] = o[k]; });
+            o1.inst = id + '~stage1';
+            o1.label = o.label + '（仅一级）';
+            o1.dv = +s1.dv; o1.bc = +s1.bc; o1.ginv = +s1.ginv;
+            o1.hollow = true;
+            o1.title = o1.label + ' · 只烧第一脉冲';
+            out.push(o1);
+          }
+        }
       });
       return out;
     }

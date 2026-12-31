@@ -525,6 +525,9 @@ CSSEOF && wc -l .tmp_css2.txt
 /* 机动沙盒右下角的开始机动局部放大：不透明卡片底，盖住主图空白角而不是混成一团。 */
 .m3d-inset-bg{fill:var(--card);stroke:var(--line);stroke-width:1}
 .m3d-startlabel{paint-order:stroke;stroke:var(--card);stroke-width:2.4px;stroke-linejoin:round}
+.m3d-inset-toggle{cursor:pointer}
+.m3d-toggle-bg{fill:var(--card);stroke:var(--line);stroke-width:1}
+.m3d-inset-toggle:focus .m3d-toggle-bg{stroke:var(--accent)}
 .altpick select{padding:3px 6px;border:1px solid var(--line);border-radius:4px;
   background:var(--card);color:var(--fg);font:inherit;font-size:11px}
 /* 三块机动图的宿主高度（与两张平面图同一量级，避免大幅空白） */
