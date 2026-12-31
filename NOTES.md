@@ -4381,3 +4381,16 @@ svg 根下 title 数必须为 0，三个测试点各带 1 个 title 且文字含
 - `viewer.buildCloud()`：hollow 点不进 disc `B_HIT`，改走现成 ring `B_MISS`（FS_RING，size 0.032，主点 disc size 0.020）→ 3D 空心环；颜色沿用 key/baseKey 规则，标签由 paintLabels 的 d.points 自动带上；无 stage1 的旧归档仍只画主点。
 - 测试：tests/test_fig3_static.py NODE_HOST 增 models 输出 + `test_fig3_model_syncs_the_pl15_stage1_hollow_point`（2 点、hollow、stage1 坐标、轴域包住、无 stage1 回退 1 点、PL-12 仅 1 点）；`-k fig3` 87 通过/3 跳过/0 失败；全量 861→862，make_dist --sync-docs。
 - 文档：`docs/MANEUVER-ENVELOPE.md` §16.1。
+- **上线（2026-12-31 09:06）**：提交 `6478f71`，lastest `70c9c7a6`，云端 force run `52875076173` 成功（gh-pages `94002619`）；线上 `fig3.js` 63867 B = 工作区新版，含「（仅一级）」/`hollow`/`B_MISS` 环绘制。真浏览器线上选 `cn_pl15`：3D `#fig3host .fig3-lbl` = `cn_pl15`、`cn_pl15（仅一级）`；`POOL.views.fig3.stats().points = 2`，三轴域 dv [998.806,1323.772]、beta [3003.964705,3535.926346]、ginv [0.008591,0.011667]（包住仅一级点）；同一选择下 ΔV–β 与 β–ginv 两张图各 2 个 `g.pt`。画布像素聚类：空心环 14×14 px（物理像素中心 662,221）、主点 5×7 px（285,489），两点均实际绘制（主点贴近盒角、与 0.0115 刻度字相邻，视觉较不显眼）；截图 `.tmp_p2/pl15_stage1_fig3_live.png`。全量 862 项 = 834 通过 / 28 跳过 / 0 失败（573.5 s）。
+
+## 81. 2026-12-31 机动沙盒图视口重做：缩放 + 拖动平移（从头构建）
+
+用户口径：「为机动沙盒图加入缩放能力，不参考此前旧版的缩放实现，从头构建」「不止缩放，还有有拖动能力」。
+
+- 旧实现整套删除：`maneuver3d.js` 的 `M.ZOOM / M.zoomOf / M.zoomSet / M.scaled / M.resetZoom / bindZoom`、宿主 `_m3dZoom / _m3dZoomBound`、`fit.panX/panY` 全部移除（`maneuver2d.js` 的图1 不缩放口径不变）。
+- 新视口 `host._m3dViewport = { k, dx, dy }`：k 相对 `fitPoints` 的倍数（1..40）；dx/dy 是相对画区中心、以 viewBox 像素计的平移；屏幕 = 画区中心 + k·(适配投影−画区中心) + (dx,dy)，只有唯一比例 `s·k`（放大后圆还是圆）。
+- 新纯函数：`viewClamp / viewStateOf / viewStateSet / viewFit / viewZoomedAt（指针锚定）/ viewPanned（1:1）/ clientToView（getScreenCTM 优先，bbox + preserveAspectRatio 兜底）/ insidePlot`；平移夹取 |dx| ≤ (k−1)·w/2、|dy| ≤ (k−1)·h/2（放大后的原画区始终盖满框线，拖不出空白也丢不了图）。
+- 交互：框线内滚轮以指针为锚缩放（框外放行页面滚动，仍是先 `insidePlot` 再 `preventDefault`）；放大后按住拖动平移（move/up 监听挂 window，pointercancel/blur 兜底，非主键、非主指针、inset 开关上按下不启动；光标 grab/grabbing；放大时 SVG touch-action:none）；双击复位；−/＋/⟲ 走 `M3.zoomBy` / `M3.resetView`；标题栏新 `#man3zoom` 经 `M.onViewChange` → app.js `manSyncZoom()` 显示「缩放 N×」；放大/平移后末端已出框的轨迹不画末端标签；inset 与隐藏开关仍固定不动。
+- 文案：index.html 卡片副标题/读图说明改「框线内滚轮缩放 · 按住拖动平移 · 双击复位」，按钮 title 注明以图心为锚；app.js 图注同步；`docs/MANEUVER-ENVELOPE.md` 新 §17，§9/§12.1 旧缩放口径标注为被 §17 取代。
+- 测试：`tests/test_maneuver.py` 把 2 条旧缩放判据替换为 5 条新判据（旧出口整套不存在/新纯函数与事件接线/框线判定与反证；node 算视口纯数学；node DOM 桩真喂 wheel+pointer 事件）；`test_sandbox_view_model…` 验 3× 等比例、锚点前后误差 <1e-9、`viewZoomedAt(k=2→3.4, 锚点)` = {dx:−42, dy:28}、k=2 夹取 ±286/±237、clientToView（1440×1120 → 2×，client(610,320)→view(300,150)）；交互探针验框外滚轮不拦不缩、框内放大且 preventDefault、拖动 (40,15) 的 1:1、越界夹取、pointerup 清监听、双击复位、适配视图/inset 开关上不启动拖动。全量 862→**865 项 = 837 通过 / 28 跳过 / 0 失败**（276.8 s）。
+- 真浏览器（本地站，左栏 13 枚选中、11 枚有轨迹）：滚轮 (670,401) −240 → `k=1.43294, dx=16.2787, dy=−3.6321`，锚点反算 (300.12,279.82)；按钮 + 两次 → k=1.8225；拖动 (670,401)→(720,430) → dx 16.28→85.36、dy −3.63→36.43（≈ +69.08/+40.07 viewBox 像素，1:1）；拖动中 cursor=grabbing、松手 grab；双击复位 k=1/0/0；连续 + 到 40× 封顶；框线外顶边滚轮 view 不变且页面滚动 +200px；框线内滚轮 view 变而页面 scrollY 不动；缩放时点 inset 开关隐藏/显示后视口不变、11 个主菱形保留；标题栏显示「缩放 1.82×」。截图 `.tmp_p2/view_zoom_live_local.png`。

@@ -140,42 +140,97 @@
   };
 
   /* 数据点 → 屏幕点（x 向右、z 向上；同一比例）。
-     panX / panY 是屏幕像素的平移（拖拽产生），不参与比例 —— 所以拖动不会把圆拉成椭圆。 */
+     视口（缩放/平移）在 viewFit() 里已经折算进 cx/cy 与唯一比例 s —— 这里只做纯投影，
+     所以任何缩放/拖动都不会把圆拉成椭圆。 */
   M.projectPoint = function (fit, x, z) {
-    return { x: fit.cx + fit.s * (+x) + (fit.panX || 0),
-             y: fit.cy - fit.s * (+z) + (fit.panY || 0) };
+    return { x: fit.cx + fit.s * (+x), y: fit.cy - fit.s * (+z) };
   };
 
-  /* ---- 缩放 / 平移状态（按宿主元素存，重画不丢）---- */
-  var ZOOM = { min: 0.5, max: 40 };
-  M.ZOOM = ZOOM;
+  // ============================================================ ②-2 视口：缩放 + 拖动平移（2026-12-31 从零重建）
+  /*
+   * 旧实现（中心锚点滚轮 + 只缩不放拖 + 已弃用的拖拽）整块删除；这里是不沿用旧状态的视口模型。
+   *
+   * 状态存放在宿主上：host._m3dViewport = { k, dx, dy }
+   *   k  — 相对「适配视图」（fitPoints）的倍数，1 = 适配，范围 VIEW_ZOOM.min..max；
+   *   dx — 视口相对画区中心的平移（viewBox 像素）；dy 同理。
+   * 屏幕坐标 = 画区中心 + k * (适配视图的屏幕坐标 - 画区中心) + (dx, dy)。
+   *
+   * 三条约定（都是纯函数，node 可直接测）：
+   *   1. 等比例：只乘同一个 s，x/z 不分开缩放（放大后圆还是圆）。
+   *   2. 指针锚定：以指针为锚放大/缩小时，指针底下的画面位置保持不动。
+   *   3. 平移夹取：|dx| ≤ (k-1)·rect.w/2、|dy| ≤ (k-1)·rect.h/2
+   *      —— 放大后的原画区永远盖满框线，拖不出空白，也不会把图拖丢。
+   */
+  M.VIEW_ZOOM = { min: 1, max: 40 };
 
-  M.zoomOf = function (host) {
-    if (!host) { return { k: 1, x: 0, y: 0 }; }
-    if (!host._m3dZoom) { host._m3dZoom = { k: 1, x: 0, y: 0 }; }
-    return host._m3dZoom;
+  function viewIdentity() { return { k: 1, dx: 0, dy: 0 }; }
+
+  /* 约束到合法范围；返回新对象（不改入参）。 */
+  M.viewClamp = function (view, rect) {
+    var R = rect || M.rectOf(M.VIEW);
+    view = view || {};
+    var k = +view.k;
+    if (!isFinite(k) || k < M.VIEW_ZOOM.min) { k = M.VIEW_ZOOM.min; }
+    if (k > M.VIEW_ZOOM.max) { k = M.VIEW_ZOOM.max; }
+    var mx = (k - 1) * R.w / 2, my = (k - 1) * R.h / 2;
+    var dx = +view.dx || 0, dy = +view.dy || 0;
+    return { k: k,
+             dx: dx < -mx ? -mx : (dx > mx ? mx : dx),
+             dy: dy < -my ? -my : (dy > my ? my : dy) };
   };
 
-  M.zoomSet = function (host, k, x, y) {
-    var z = M.zoomOf(host);
-    z.k = Math.min(ZOOM.max, Math.max(ZOOM.min, +k || 1));
-    z.x = +x || 0;
-    z.y = +y || 0;
-    return z;
+  /* 从宿主读当前视口（无则建立单位视口）；永不返回 null。 */
+  M.viewStateOf = function (host) {
+    if (!host) { return viewIdentity(); }
+    if (!host._m3dViewport) { host._m3dViewport = viewIdentity(); }
+    return host._m3dViewport;
   };
 
-  /* 把 fit 的比例乘上 k（以图心为锚点）；比例仍只有一个 s。 */
-  M.scaled = function (fit, k) {
+  /* 写回当前视口（先夹取）。返回夹取后的值。 */
+  M.viewStateSet = function (host, view) {
+    var v = M.viewClamp(view, M.rectOf(M.VIEW));
+    if (host) { host._m3dViewport = v; }
+    return v;
+  };
+
+  /* 适配结果 → 带视口的投影（仍只有唯一 s）。 */
+  M.viewFit = function (fit, view, rect) {
+    var R = rect || fit.rect;
+    var v = M.viewClamp(view, R);
     var out = {}, key;
     for (key in fit) {
       if (Object.prototype.hasOwnProperty.call(fit, key)) { out[key] = fit[key]; }
     }
-    var c = { x: fit.rect.x + fit.rect.w / 2, y: fit.rect.y + fit.rect.h / 2 };
-    // 图心不动： cx/cy 反向补偿图心到提控点的距离
-    out.s = fit.s * k;
-    out.cx = c.x - out.s * ((c.x - fit.cx) / fit.s);
-    out.cy = c.y + out.s * ((fit.cy - c.y) / fit.s);
+    var cx = R.x + R.w / 2, cy = R.y + R.h / 2;
+    out.s = fit.s * v.k;
+    out.cx = cx + v.k * (fit.cx - cx) + v.dx;
+    out.cy = cy + v.k * (fit.cy - cy) + v.dy;
+    out.view = v;
     return out;
+  };
+
+  /* 视口从当前 k 改到 kNew，并保持「指针锚点」下的画面不动（返回新视口）。 */
+  M.viewZoomedAt = function (view, rect, kNew, ax, ay) {
+    var R = rect || M.rectOf(M.VIEW);
+    var v = M.viewClamp(view, R);
+    var k = +kNew;
+    if (!isFinite(k)) { k = v.k; }
+    if (k < M.VIEW_ZOOM.min) { k = M.VIEW_ZOOM.min; }
+    if (k > M.VIEW_ZOOM.max) { k = M.VIEW_ZOOM.max; }
+    var r = k / v.k;
+    var cx = R.x + R.w / 2, cy = R.y + R.h / 2;
+    var axn = isFinite(+ax) ? +ax : cx;
+    var ayn = isFinite(+ay) ? +ay : cy;
+    return M.viewClamp({ k: k,
+                         dx: (1 - r) * (axn - cx) + r * v.dx,
+                         dy: (1 - r) * (ayn - cy) + r * v.dy }, R);
+  };
+
+  /* 拖动：在当前视口上叠加 (ddx, ddy) 的屏幕位移（viewBox 像素，1:1 跟手），再夹取。 */
+  M.viewPanned = function (view, rect, ddx, ddy) {
+    var R = rect || M.rectOf(M.VIEW);
+    var v = M.viewClamp(view, R);
+    return M.viewClamp({ k: v.k, dx: v.dx + (+ddx || 0), dy: v.dy + (+ddy || 0) }, R);
   };
 
   /* 高度档：取 track_alt_m 里最近的一档（宿主给的 altM 可能不在表里）。 */
@@ -593,8 +648,9 @@
     });
   };
 
-  /* 末端标注：key（基准弹加粗）+ 峰值过载 / 半径；位置由 labelLayout 避让。 */
-  function drawEnd(layer, fit, rect, items, st, baseIdx) {
+  /* 末端标注：key（基准弹加粗）+ 峰值过载 / 半径；位置由 labelLayout 避让。
+     只给调用方送进来的（仍在框内的）items 画；isBase 随 item 走，不再靠下标。 */
+  function drawEnd(layer, fit, rect, items, st) {
     var spots = M.labelLayout(items.map(function (it) {
       return { key: it.key, label: it.label, px: it.px, py: it.py };
     }), rect, { font: 10 });
@@ -602,7 +658,7 @@
     items.forEach(function (it, i) {
       var s = spots[i];
       el(layer, 'circle', { cx: it.px, cy: it.py, r: 2.2, fill: it.color, stroke: 'none' });
-      var isBase = (i === baseIdx);
+      var isBase = !!it.isBase;
       // 让过位的标签拉一根细引线回末端点：不然读者不知道这行字说的是哪条轨迹
       if (Math.abs(s.y - it.py) > 0.6 || Math.abs(s.x - it.px) > 10) {
         el(layer, 'line', { x1: it.px, y1: it.py, x2: s.x - 1, y2: s.y,
@@ -931,7 +987,7 @@
     host.appendChild(svg);
     last = { host: host, data: data, keys: keys, baseKey: baseKey, altM: altM,
              speedMs: speedMs };
-    bindZoom(host);
+    bindViewport(host);
 
     // 左栏给什么值就用什么值（不再取“最近一档”），轨迹由网格插值得到。
     var wantAlt = isFinite(+altM) ? +altM : NaN;
@@ -1000,14 +1056,14 @@
     picked.forEach(function (t) {
       (t.left || []).forEach(function (p) { pts.push(p); });
     });
-    var fit = M.fitPoints(pts, rect);
-    // 缩放：以图心为锚点把已有的等比例 s 乘上 zoom。等比例本身不动
-    //（x、z 仍共用同一个 s），所以放大后圆还是圆。
-    var z = M.zoomOf(host);
-    if (z.k !== 1) { fit = M.scaled(fit, z.k); }
-    fit.panX = z.x; fit.panY = z.y;
+    var baseFit = M.fitPoints(pts, rect);
+    // 视口（缩放 + 拖动平移）：先读宿主上的状态并夹取 —— 重画不丢、切弹不丢；
+    // 屏幕坐标把 k 同时乘到唯一比例 s 上（等比例不动），dx/dy 只平移。
+    var view = M.viewClamp(M.viewStateOf(host), rect);
+    host._m3dViewport = view;
+    var fit = M.viewFit(baseFit, view, rect);
     var out = { alt: wantAlt, speed: wantSpd, drawn: picked.length, missing: missing,
-                pixelsPerMeter: fit.s, zoom: z.k, interpolated: anyInterp,
+                pixelsPerMeter: fit.s, zoom: view.k, view: view, interpolated: anyInterp,
                 clamped: anyClamped, fit: fit, error: null };
 
     try {
@@ -1064,15 +1120,19 @@
         var isBase = isBaseOf(t);
         var color = colorOf(t, i);
         var e = lastPoint(t.left);
+        var ex = e ? M.projectPoint(fit, e[0], e[1]) : { x: fit.cx, y: fit.cy };
+        // 放大/平移后末端点可能已在框外；那就不画它的末端标签（否则所有标签都会挤到框角）。
+        // 框内的照旧走 labelLayout 避让，基准加粗随 item 走。
+        if (ex.x < rect.x || ex.x > rect.x + rect.w || ex.y < rect.y || ex.y > rect.y + rect.h) {
+          return;
+        }
         items.push({ key: String(t.inst || t.key),
                      label: String(t.label || t.key) + (isBase ? '（基准）' : ''),
                      sub: '峰值 ' + (isFinite(+t.peak_n_g) ? fmt(t.peak_n_g, 1) : '—') + ' G　半径 ' +
                           (isFinite(+t.radius_m) ? M.kmLabel(t.radius_m) : '—'),
-                     px: e ? M.projectPoint(fit, e[0], e[1]).x : fit.cx,
-                     py: e ? M.projectPoint(fit, e[0], e[1]).y : fit.cy,
-                     color: color });
+                     px: ex.x, py: ex.y, color: color, isBase: isBase });
       });
-      drawEnd(plotted, fit, rect, items, st, baseIdx);
+      drawEnd(plotted, fit, rect, items, st);
       var insetHidden = M.insetHiddenOf(host);
       out.insetHidden = insetHidden;
       var insetInfo = insetHidden ? null : drawInset(svg, rect, picked, colorOf, baseIdx, st, payload);
@@ -1103,8 +1163,7 @@
       el(labels, 'text', { x: rect.x + rect.w, y: 20, 'text-anchor': 'end', fill: st.text,
                            'font-size': 10 },
          '高度 ' + (isFinite(wantAlt) ? M.kmLabel(wantAlt) : '—') + ' · 初速 ' +
-         (isFinite(wantSpd) ? fmt(wantSpd, 0) : '—') + ' m/s' +
-         (z.k !== 1 ? ' · 缩放 ' + fmt(z.k, 2) + 'x' : ''));
+         (isFinite(wantSpd) ? fmt(wantSpd, 0) : '—') + ' m/s');
 
       // 轴题
       el(labels, 'text', { x: rect.x + rect.w / 2, y: rect.y + rect.h + 22,
@@ -1157,72 +1216,195 @@
          String((err && err.message) || err));
       out.error = String((err && err.message) || err);
     }
+    paintCursor(host);
+    notifyView(host);
     return out;
   };
 
-  /* 指针是否落在**画区（框线）**里 —— 用 viewBox 坐标判，不依赖任何 CSS 尺寸假设。
-     2026-12-04 用户口径：图3 的滚轮缩放只在框线内生效。
-     以前绑在整块宿主上：想滚页面的人指针落在卡片上就被吃掉滚动，一不留神就把图放大了。
-     判定用 getBoundingClientRect + preserveAspectRatio="xMidYMid meet" 的等比映射；
-     拿不到尺寸/坐标（无头环境、桩对象）时返回 true —— 宁可像以前那样能滚，也不要静默失灵。 */
-  function insidePlot(svgEl, ev) {
-    if (!svgEl || typeof svgEl.getBoundingClientRect !== 'function') { return true; }
+  /* ============================================================ ⑥ 视口交互（2026-12-31 从零重建）
+   *
+   * 指针坐标先统一映射到 viewBox（clientToView）：真浏览器优先用 getScreenCTM()（已含 CSS 缩放 /
+   * 响应式），拿不到时退回 getBoundingClientRect() + preserveAspectRatio="xMidYMid meet" 的映射。
+   * 这样滚轮锚点与拖动位移都和 CSS 尺寸无关 —— 屏幕拖 1 像素，画面就跟着走 1 像素。
+   */
+  M.clientToView = function (svgEl, clientX, clientY) {
+    if (!svgEl || !isFinite(+clientX) || !isFinite(+clientY)) { return null; }
+    var cx = +clientX, cy = +clientY;
+    if (typeof svgEl.createSVGPoint === 'function' && typeof svgEl.getScreenCTM === 'function') {
+      try {
+        var ctm = svgEl.getScreenCTM();
+        if (ctm && typeof ctm.inverse === 'function') {
+          var pt = svgEl.createSVGPoint();
+          pt.x = cx; pt.y = cy;
+          var q = pt.matrixTransform(ctm.inverse());
+          if (q && isFinite(q.x) && isFinite(q.y)) { return { x: +q.x, y: +q.y }; }
+        }
+      } catch (err) { /* 落到 bbox 兜底 */ }
+    }
+    if (typeof svgEl.getBoundingClientRect !== 'function') { return null; }
     var cr = svgEl.getBoundingClientRect();
-    if (!cr || !(cr.width > 0) || !(cr.height > 0)) { return true; }
-    var cx = +ev.clientX, cy = +ev.clientY;
-    if (!isFinite(cx) || !isFinite(cy)) { return true; }
+    if (!cr || !(cr.width > 0) || !(cr.height > 0)) { return null; }
     var view = M.VIEW;
     var sc = Math.min(cr.width / view.w, cr.height / view.h);
-    if (!(sc > 0)) { return true; }
+    if (!(sc > 0)) { return null; }
     var ox = cr.left + (cr.width - view.w * sc) / 2;
     var oy = cr.top + (cr.height - view.h * sc) / 2;
-    var vx = (cx - ox) / sc, vy = (cy - oy) / sc;
-    var r = M.rectOf(view);
-    return vx >= r.x && vx <= r.x + r.w && vy >= r.y && vy <= r.y + r.h;
-  }
-  M.insidePlot = insidePlot;
+    return { x: (cx - ox) / sc, y: (cy - oy) / sc };
+  };
 
-  /* 缩放：挂在宿主元素上一次（重画不重复绑）。
-     滚轮 = 以图心为锚点缩放（只在框线内响应）；双击 = 复位（同样只在框线内）。 */
-  function bindZoom(host) {
-    if (!host || host._m3dZoomBound) { return; }
-    host._m3dZoomBound = true;
+  /* 指针是否落在**画区（框线）**里 —— 用 viewBox 坐标判，不依赖 CSS 尺寸假设。
+     2026-12-04 用户口径：滚轮只在框线内生效，框外直接放行给页面滚动。
+     拿不到映射（无头/桩对象）时按「在框内」处理 —— 宁可能滚，也不要静默失灵。 */
+  M.insidePlot = function (svgEl, ev) {
+    var p = M.clientToView(svgEl, ev && ev.clientX, ev && ev.clientY);
+    if (!p) { return true; }
+    var r = M.rectOf(M.VIEW);
+    return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+  };
+
+  /* 视口变化后通知壳（app.js 用它在卡片上显示「缩放 N×」）。没设回调就什么都不做。 */
+  function notifyView(host) {
+    if (typeof M.onViewChange === 'function') {
+      try { M.onViewChange(host, M.viewStateOf(host)); } catch (err) { /* 壳的通知失败不影响画图 */ }
+    }
+  }
+
+  function hostSvg(host) {
+    if (!host || typeof host.querySelector !== 'function') { return null; }
+    return host.querySelector('svg.maneuver3d');
+  }
+
+  /* 光标：放大后 = 可抓取（grab），拖动中 = 抓取中（grabbing）；适配视图恢复默认。 */
+  function paintCursor(host) {
+    var svg = hostSvg(host);
+    if (!svg || !svg.style) { return; }
+    var k = +M.viewStateOf(host).k;
+    var dragging = !!(host._m3dDrag && host._m3dDrag.active);
+    svg.style.cursor = dragging ? 'grabbing' : (k > 1 ? 'grab' : '');
+    svg.style.touchAction = (k > 1 || dragging) ? 'none' : '';
+  }
+
+  /* 视口交互只绑一次（宿主重画不重复绑）：
+   *   wheel     — 框线内、以指针为锚缩放；框外放行页面滚动；
+   *   dblclick  — 框线内复位到适配视图；
+   *   pointerdown + window pointermove/up — 已放大时按住拖动平移。
+   * 拖动期间每帧都会重建 SVG，所以移动/松手监听挂在 window 上（不能依赖会被替换的节点上的 capture）。 */
+  function bindViewport(host) {
+    if (!host || host._m3dViewportBound) { return; }
+    host._m3dViewportBound = true;
+
     host.addEventListener('wheel', function (ev) {
-      if (!last) { return; }
-      // 框线外**不拦截**：直接放行，页面照常滚动（这就是这条口径的全部意义）。
-      if (!insidePlot(host.querySelector ? host.querySelector('svg') : null, ev)) { return; }
+      if (!last || last.host !== host) { return; }
+      var svg = hostSvg(host);
+      if (!svg || !M.insidePlot(svg, ev)) { return; }
       ev.preventDefault();
-      var z = M.zoomOf(host);
-      var factor = Math.pow(1.0015, -ev.deltaY);        // 向上滚 = 放大
-      var k2 = Math.min(ZOOM.max, Math.max(ZOOM.min, z.k * factor));
-      if (Math.abs(k2 - z.k) < 1e-6) { return; }
-      // 以**图心**为锚点：不需要任何屏幕→图内坐标换算，
-      // 所以滚轮在任何 CSS 尺寸下都严格一致（不会出现“滚一下跳两下”）。
-      M.zoomSet(host, k2, z.x, z.y);
+      if (host._m3dDrag && host._m3dDrag.active) { return; }
+      var v = M.viewStateOf(host);
+      var rect = M.rectOf(M.VIEW);
+      var anchor = M.clientToView(svg, ev.clientX, ev.clientY) ||
+                   { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+      var dy = +ev.deltaY || 0;
+      if (ev.deltaMode === 1) { dy *= 16; } else if (ev.deltaMode === 2) { dy *= 400; }
+      var factor = Math.pow(1.0015, -dy);
+      if (!isFinite(factor) || factor <= 0) { return; }
+      var next = M.viewZoomedAt(v, rect, v.k * factor, anchor.x, anchor.y);
+      if (Math.abs(next.k - v.k) < 1e-9 && Math.abs(next.dx - v.dx) < 1e-9 &&
+          Math.abs(next.dy - v.dy) < 1e-9) { return; }
+      M.viewStateSet(host, next);
       M.redraw();
     }, { passive: false });
-    // ⚠ 2026-11-25 用户口径：**去掉拖拽平移**。
-    //   原因：拖拽不跟手（"拖 1 结果动了 2"）。拖拽要正确必须把屏幕像素与图内坐标精确对齐，而图是
-    //   等比例缩放到宿主宽度的（viewBox + preserveAspectRatio），CSS 宽度与 viewBox 宽度不等，
-    //   一个 CSS 像素不等于一个 viewBox 单位 —— 每次移动都会被放大一倍。
-    //   降级：只留滚轮缩放（锚点在图心）与卡片按钮，完全不依赖坐标换算。
+
     host.addEventListener('dblclick', function (ev) {
-      if (!insidePlot(host.querySelector ? host.querySelector('svg') : null, ev)) { return; }
-      M.zoomSet(host, 1, 0, 0);
-      M.redraw();
+      if (!last || last.host !== host) { return; }
+      var svg = hostSvg(host);
+      if (!svg || !M.insidePlot(svg, ev)) { return; }
+      M.resetView(host);
+    });
+
+    host.addEventListener('pointerdown', function (ev) {
+      if (!last || last.host !== host) { return; }
+      if (host._m3dDrag && host._m3dDrag.active) { return; }
+      if (ev.button !== undefined && ev.button !== 0) { return; }
+      if (ev.isPrimary === false) { return; }
+      var svg = hostSvg(host);
+      if (!svg) { return; }
+      var v = M.viewStateOf(host);
+      if (!(v.k > 1.0001)) { return; }              // 适配视图没有可平移的空间
+      var tg = ev.target;
+      if (tg && typeof tg.closest === 'function' && tg.closest('.m3d-inset-toggle')) { return; }
+      var p = M.clientToView(svg, ev.clientX, ev.clientY);
+      var rect = M.rectOf(M.VIEW);
+      if (!p || p.x < rect.x || p.x > rect.x + rect.w || p.y < rect.y || p.y > rect.y + rect.h) { return; }
+      if (ev.preventDefault) { ev.preventDefault(); }
+
+      var drag = { id: ev.pointerId, active: true, x0: p.x, y0: p.y, dx0: v.dx, dy0: v.dy };
+      host._m3dDrag = drag;
+      var win = (host.ownerDocument && host.ownerDocument.defaultView) || global;
+
+      function move(e2) {
+        if (!host._m3dDrag || host._m3dDrag !== drag) { return; }
+        if (e2.pointerId !== undefined && drag.id !== undefined && e2.pointerId !== drag.id) { return; }
+        var s2 = hostSvg(host);
+        if (!s2) { return; }
+        var p2 = M.clientToView(s2, e2.clientX, e2.clientY);
+        if (!p2) { return; }
+        var r2 = M.rectOf(M.VIEW);
+        var cur = M.viewStateOf(host);
+        var next = M.viewPanned({ k: cur.k, dx: drag.dx0, dy: drag.dy0 }, r2,
+                                p2.x - drag.x0, p2.y - drag.y0);
+        if (Math.abs(next.dx - cur.dx) < 1e-9 && Math.abs(next.dy - cur.dy) < 1e-9) { return; }
+        if (e2.preventDefault) { e2.preventDefault(); }
+        M.viewStateSet(host, next);
+        M.redraw();
+      }
+      function end() {
+        if (!host._m3dDrag || host._m3dDrag !== drag) { return; }
+        host._m3dDrag = null;
+        if (drag.cleanup) { drag.cleanup(); drag.cleanup = null; }
+        paintCursor(host);
+      }
+      if (win && typeof win.addEventListener === 'function') {
+        win.addEventListener('pointermove', move);
+        win.addEventListener('pointerup', end);
+        win.addEventListener('pointercancel', end);
+        win.addEventListener('blur', end);
+        drag.cleanup = function () {
+          if (typeof win.removeEventListener === 'function') {
+            win.removeEventListener('pointermove', move);
+            win.removeEventListener('pointerup', end);
+            win.removeEventListener('pointercancel', end);
+            win.removeEventListener('blur', end);
+          }
+        };
+      }
+      paintCursor(host);
     });
   }
+
+  /* 按钮用：以给定锚点（缺省 = 画区中心）缩放并重画。 */
+  M.zoomBy = function (host, factor, anchor) {
+    if (!host) { return null; }
+    var rect = M.rectOf(M.VIEW);
+    var v = M.viewStateOf(host);
+    var ax = anchor && isFinite(+anchor.x) ? +anchor.x : rect.x + rect.w / 2;
+    var ay = anchor && isFinite(+anchor.y) ? +anchor.y : rect.y + rect.h / 2;
+    var next = M.viewZoomedAt(v, rect, v.k * (+factor || 1), ax, ay);
+    M.viewStateSet(host, next);
+    return M.redraw();
+  };
+
+  /* 复位到适配视图（缩放 1×、平移 0）。 */
+  M.resetView = function (host) {
+    if (!host) { return null; }
+    host._m3dViewport = viewIdentity();
+    return M.redraw();
+  };
 
   /* 按缓存的缩放/平移重画（不重新解析数据）。 */
   M.redraw = function () {
     if (!last) { return null; }
     return M.render(last.host, last.data, last.keys, last.baseKey, last.altM,
                     last.speedMs);
-  };
-
-  M.resetZoom = function (host) {
-    M.zoomSet(host, 1, 0, 0);
-    return M.redraw();
   };
 
   /* 换参数重画（用上一次 render 的入参；还没 render 过就返回 null）。 */

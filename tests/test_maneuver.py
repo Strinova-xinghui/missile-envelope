@@ -484,7 +484,7 @@ def test_renderer_samples_the_grid_by_bilinear_interpolation(tmp_path):
         "const hi=M.trackFor(d,src.key,99000,50);\n"
         "const mir=M.mirror(src.left);\n"
         "const rect=M.rectOf(M.VIEW);const pts=[];src.left.forEach(p=>pts.push(p));\n"
-        "const fit=M.fitPoints(pts,rect);const zo=M.scaled(fit,3);\n"
+        "const fit=M.fitPoints(pts,rect);const zo=M.viewFit(fit,{k:3,dx:0,dy:0},rect);\n"
         "const o=M.projectPoint(zo,0,0);\n"
         "const ax=Math.abs(M.projectPoint(zo,1000,0).x-o.x);\n"
         "const az=Math.abs(M.projectPoint(zo,0,1000).y-o.y);\n"
@@ -609,7 +609,7 @@ def test_renderer_has_no_altitude_tiers_left():
     """沙盒不再有“三个固定高度档”这种东西（用户 2026-11-25 口径）。"""
     js = _read("maneuver3d.js")
     assert "pickAlt" not in js.replace("M.pickAlt", ""), "还在用“最近一档”取高度"
-    assert "M.trackFor" in js and "M.mirror" in js and "M.scaled" in js
+    assert "M.trackFor" in js and "M.mirror" in js and "M.viewFit" in js
     app = _read("app.js")
     assert "manLaunchSpeed" in app, "app.js 没把左栏初速接进来"
     assert "manLaunchAlt" in app
@@ -680,42 +680,83 @@ def test_envelope_zoom_is_gone_has_teeth():
     assert "M.bindZoom" in _code(dirty), "塞回去之后没被抓到：判据没有牙"
 
 
-def test_sandbox_zoom_is_clipped_to_the_frame():
-    """沙盒（图3）的缩放**只在框线内**响应；框线外滚轮放行给页面。
+def test_sandbox_viewport_only_reacts_inside_the_frame():
+    """沙盒（图3）的滚轮/双击/拖动只认框线内；框外滚轮放行给页面滚动。
 
-    钉三件事：① 有 `insidePlot()` 且按 `rectOf(VIEW)` 判；② wheel / dblclick 都先过它；
-    ③ 拿不到尺寸时**返回 true**（宁可能滚，不要静默失灵）。
+    wheel 先 insidePlot 再 preventDefault；dblclick 先 insidePlot；insidePlot 用
+    clientToView（getScreenCTM 优先、bbox + preserveAspectRatio 兜底）映射成 viewBox 再和
+    rectOf(VIEW) 比；映射拿不到时按「在框内」（return true）。
     """
     js = _read("maneuver3d.js")
     code = _code(js)
-    assert "function insidePlot(" in js and "M.insidePlot = insidePlot" in js, "缺少 insidePlot()"
-    assert "M.rectOf(view)" in js, "insidePlot 应按 rectOf 判框线"
-    assert "preserveAspectRatio" in js, "等比映射是框线判定的前提"
-    # wheel：先判框线**再** preventDefault —— 顺序反了就等于整块宿主照吃滚动
+    assert "M.clientToView = function" in code and "M.insidePlot = function" in code
+    assert "getScreenCTM" in code and "getBoundingClientRect" in code, "指针→viewBox 两套映射缺一"
+    assert "preserveAspectRatio" in js, "bbox 兜底映射的前提（等比 meet）没了"
+    assert "M.rectOf(M.VIEW)" in code
     wheel_at = code.index("host.addEventListener('wheel'")
-    seg = code[wheel_at:wheel_at + 420]
-    assert "insidePlot(" in seg, "wheel 里没有框线判定"
-    assert seg.index("insidePlot(") < seg.index("ev.preventDefault()"), \
-        "wheel 里先 preventDefault 再判框线：框线外照样吃掉页面滚动"
+    seg = code[wheel_at:wheel_at + 700]
+    assert "M.insidePlot(" in seg, "wheel 里没有框线判定"
+    assert seg.index("M.insidePlot(") < seg.index("ev.preventDefault()"), \
+        "wheel 先 preventDefault 再判框线：框线外照样吃掉页面滚动"
     dbl = code.index("host.addEventListener('dblclick'")
-    assert "insidePlot(" in code[dbl:dbl + 260], "dblclick 没有框线判定"
-    body = js[js.index("function insidePlot("):js.index("M.insidePlot = ")]
+    assert "M.insidePlot(" in code[dbl:dbl + 420], "dblclick 没有框线判定"
+    body = js[js.index("M.insidePlot = function"):js.index("function hostSvg(")]
     assert "return true;" in body, "insidePlot 的降级分支必须 return true"
     assert "m3d-labels-plot" in js and "drawEnd(plotted," in js, \
         "末端标签没被裁进框线（放大后会跑到框外）"
 
 
-def test_sandbox_zoom_clip_has_teeth():
-    """反证：把 wheel 里的框线判定删掉 ⇒ 上面那条必须红。"""
+def test_sandbox_viewport_frame_guard_has_teeth():
+    """反证：wheel 里的框线判定被删掉、或 preventDefault 被提到判定之前 ⇒ 必须红。"""
     js = _read("maneuver3d.js")
-    needle = ("      if (!insidePlot(host.querySelector ? host.querySelector('svg') : null, ev)) "
-              "{ return; }\n      ev.preventDefault();")
+    needle = ("      if (!svg || !M.insidePlot(svg, ev)) { return; }\n"
+              "      ev.preventDefault();")
+    assert needle in js, "反证样本没找到（判据写错了）"
     dirty = js.replace(needle, "      ev.preventDefault();", 1)
-    assert dirty != js, "反证样本没有替换成功（判据写错了）"
+    assert dirty != js
     code = _code(dirty)
     wheel_at = code.index("host.addEventListener('wheel'")
-    seg = code[wheel_at:wheel_at + 420]
-    assert "insidePlot(" not in seg, "删掉判定之后 wheel 里居然还有 insidePlot"
+    assert "M.insidePlot(" not in code[wheel_at:wheel_at + 700], "删掉判定之后 wheel 里居然还有 insidePlot"
+    swapped = js.replace(needle, "      ev.preventDefault();\n"
+                                 "      if (!svg || !M.insidePlot(svg, ev)) { return; }", 1)
+    code2 = _code(swapped)
+    w2 = code2.index("host.addEventListener('wheel'")
+    seg2 = code2[w2:w2 + 700]
+    assert seg2.index("M.insidePlot(") > seg2.index("ev.preventDefault()"), \
+        "把 preventDefault 提到判定之前后没有被判据抓到"
+
+
+def test_sandbox_viewport_is_rebuilt_from_scratch():
+    """2026-12-31 用户口径：**不参考旧版缩放实现，从头构建**，且不止缩放，还要拖动平移。
+
+    钉两件事：① 旧缩放实现的出口/宿主状态（zoomOf/zoomSet/scaled/ZOOM/bindZoom/resetZoom/_m3dZoom）
+    整块不留；② 新视口模型（viewClamp/viewStateOf/viewStateSet/viewFit/viewZoomedAt/viewPanned）
+    与滚轮、指针拖动（pointerdown + window pointermove/up）都在。
+    """
+    js = _read("maneuver3d.js")
+    code = _code(js)
+    for old in ("M.zoomOf", "M.zoomSet", "M.scaled", "M.ZOOM", "M.resetZoom",
+                "bindZoom", "_m3dZoom", "_m3dZoomBound"):
+        assert old not in code, f"maneuver3d.js 里还留着旧缩放实现的痕迹 {old}"
+    for name in ("M.VIEW_ZOOM =", "M.viewClamp = function", "M.viewStateOf = function",
+                 "M.viewStateSet = function", "M.viewFit = function",
+                 "M.viewZoomedAt = function", "M.viewPanned = function",
+                 "M.clientToView = function", "M.zoomBy = function", "M.resetView = function"):
+        assert name in code, f"新视口模型缺 {name}"
+    assert "host.addEventListener('wheel'" in code and \
+           "host.addEventListener('pointerdown'" in code and \
+           "host.addEventListener('dblclick'" in code
+    assert "win.addEventListener('pointermove'" in code and \
+           "win.addEventListener('pointerup'" in code, "拖动没有接到 window 的 pointermove / pointerup"
+    assert "pointercancel" in code and "'blur'" in code, "松手/失焦兜底不在"
+    assert "notifyView(host);" in code and "M.onViewChange" in code, "视口变化没有通知壳（标题栏缩放标签不刷新）"
+    html = _read("index.html")
+    assert "按住拖动平移" in html, "卡片副标题没写拖动平移"
+    assert 'id="man3zoom"' in html, "卡片标题栏缺缩放倍数标签"
+    app = _code(_read("app.js"))
+    assert "M3.zoomBy" in app and "M3.resetView" in app, "卡片按钮没接到新视口 API"
+    assert "manSyncZoom" in app and "onViewChange" in app, "缩放标签没有接上视口回调"
+    assert "zoomOf" not in app and "zoomSet" not in app and "resetZoom" not in app, "app.js 还在用旧缩放 API"
 
 
 # ------------------------------------------------------------ ⑦ 2026-12-27 开始机动标点 + 右下局部放大
@@ -850,13 +891,15 @@ if(toggleEl0 && typeof toggleEl0.onclick==='function'){
   }
 }
 out.cycle=cyc;
-// zoom 后 inset 位置不应变（固定在左下角），主图 marks 会随缩放移动
+// 缩放/拖动后 inset 位置不应变（固定在左下角），主图 marks 会随视口移动
 const b1=bg?{x:bg.attrs.x,y:bg.attrs.y}:null;
-M.zoomSet(host,2.5,30,20);
-const host2=E('div'); const res2=M.render(host2,data,[{key:'A',tag:null},{key:'B',tag:null},{key:'C',tag:null}],'A',1000,300);
+const host2=E('div');
+M.viewStateSet(host2,{k:2.5,dx:30,dy:20});
+const res2=M.render(host2,data,[{key:'A',tag:null},{key:'B',tag:null},{key:'C',tag:null}],'A',1000,300);
 let bg2=null; walk(host2,n=>{ if(!bg2 && n.tagName==='RECT' && /m3d-inset-bg/.test(cls(n))) bg2=n; });
 out.zoomSameInset = !!bg2 && b1 && b1.x===bg2.attrs.x && b1.y===bg2.attrs.y;
 out.inset2=res2.inset;
+out.view2={k:res2.zoom, dx:res2.view&&res2.view.dx, dy:res2.view&&res2.view.dy, sRatio:res2.pixelsPerMeter/res.pixelsPerMeter};
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -881,6 +924,8 @@ def test_maneuver3d_renders_start_markers_and_lower_left_inset_toggle(tmp_path):
     assert got["texts"] and any("开始机动位置（局部放大）" in t for t in got["texts"]), "inset 要有标题"
     assert any("延迟结束" in t or "开始机动 =" in t for t in got["texts"]), "图例要说明菱形 = 开始机动"
     assert got["zoomSameInset"] is True, "主图缩放时 inset 必须固定在左下角"
+    assert got["view2"]["k"] == 2.5 and abs(got["view2"]["sRatio"] - 2.5) < 1e-9, got["view2"]
+    assert abs(got["view2"]["dx"] - 30) < 1e-9 and abs(got["view2"]["dy"] - 20) < 1e-9, got["view2"]
     tg = got["toggle"]
     assert tg is not None and tg["text"] == "隐藏局部放大" and tg["hidden"] == "0", tg
     assert tg["hasClick"] is True and tg["pressed"] == "true" and tg["aria"] == "隐藏局部放大图", tg
@@ -940,3 +985,166 @@ def test_maneuver_page_copy_documents_delay_markers_and_staged_pid():
         assert name in code, f"maneuver3d.js 缺少 {name}"
     assert "m3d-inset-toggle" in code and "隐藏局部放大" in code and "显示局部放大" in code, "inset 左下角没有隐藏/显示开关"
     assert "m3d-inset-toggle" in _read("app.css"), "开关缺少 CSS"
+
+
+# ------------------------------------------------------------ ⑧ 2026-12-31 视口重做：缩放 + 拖动平移
+
+
+_VIEW_MODEL_PROBE = r"""
+const fs=require('fs');
+const src=fs.readFileSync(process.argv[2],'utf8');
+const sandbox={console,JSON,Math,Number,String,Object,Array,isFinite,RegExp,parseInt,isNaN};
+sandbox.window=sandbox; sandbox.globalThis=sandbox;
+new Function('window',src)(sandbox);
+const M=sandbox.MANEUVER3D;
+const rect=M.rectOf(M.VIEW);
+const fit=M.fitPoints([[0,0],[100,30],[250,90]],rect);
+const cx=rect.x+rect.w/2, cy=rect.y+rect.h/2;
+function scr(view,b){ return {x: cx + view.k*(b.x-cx) + view.dx, y: cy + view.k*(b.y-cy) + view.dy}; }
+function base(view,s){ return {x: cx + (s.x-cx-view.dx)/view.k, y: cy + (s.y-cy-view.dy)/view.k}; }
+const id={k:1,dx:0,dy:0};
+const zo=M.viewFit(fit,{k:3,dx:0,dy:0},rect);
+const ax=cx+60, ay=cy-40;
+const v0={k:2,dx:0,dy:0};
+const b=base(v0,{x:ax,y:ay});
+const before=scr(v0,b);
+const v1=M.viewZoomedAt(v0,rect,3.4,ax,ay);
+const after=scr(v1,b);
+const xSpan=Math.abs(M.projectPoint(zo,1000,0).x-M.projectPoint(zo,0,0).x);
+const zSpan=Math.abs(M.projectPoint(zo,0,1000).y-M.projectPoint(zo,0,0).y);
+const panned=M.viewPanned({k:2,dx:0,dy:0},rect,12.5,-7.25);
+const huge=M.viewPanned({k:2,dx:0,dy:0},rect,1e6,-1e6);
+const atMin=M.viewPanned(id,rect,50,50);
+const maxZ=M.viewZoomedAt(id,rect,1e9,cx,cy);
+const minZ=M.viewZoomedAt(id,rect,0.01,cx,cy);
+const host={};
+const set=M.viewStateSet(host,{k:2.5,dx:30,dy:20});
+const got=M.viewStateOf(host);
+const clampHost=M.viewStateSet({}, {k:1,dx:99,dy:99});
+const fake={getBoundingClientRect:()=>({left:10,top:20,width:1440,height:1120})};
+const pt=M.clientToView(fake,610,320);
+const inside=M.insidePlot(fake,{clientX:686,clientY:562});
+const outside=M.insidePlot(fake,{clientX:30,clientY:40});
+const blind=M.insidePlot({getBoundingClientRect:()=>({left:0,top:0,width:0,height:0})},{clientX:1,clientY:1});
+process.stdout.write(JSON.stringify({
+  zoomRatio:zo.s/fit.s, iso:Math.abs(xSpan-zSpan)<1e-9,
+  anchorOK:Math.abs(after.x-ax)<1e-9&&Math.abs(after.y-ay)<1e-9, before:before, after:after,
+  v1:v1, panned:panned, huge:huge, atMin:atMin, maxK:maxZ.k, minK:minZ.k,
+  set:set, got:got, clampHost:clampHost,
+  pt:pt, inside:inside, outside:outside, blind:blind
+}));
+"""
+
+
+def test_sandbox_view_model_zooms_at_pointer_and_pans_1to1(tmp_path):
+    """视口的纯数学（node 逐值）：等比例、指针锚定、1:1 平移、边界夹取、指针→viewBox 映射。"""
+    got = _run_node_maneuver(tmp_path, "p_view_model.js", _VIEW_MODEL_PROBE)
+    assert abs(got["zoomRatio"] - 3.0) < 1e-9, "缩放必须就是把唯一比例 s 乘上 k"
+    assert got["iso"] is True, "放大后 x/z 必须仍是同一个比例（圆还是圆）"
+    assert got["anchorOK"] is True, "以指针为锚放大后，指针底下的画面跑了：%s -> %s" % (got["before"], got["after"])
+    v1 = got["v1"]
+    assert abs(v1["k"] - 3.4) < 1e-9 and abs(v1["dx"] + 42) < 1e-9 and abs(v1["dy"] - 28) < 1e-9, v1
+    assert abs(got["panned"]["dx"] - 12.5) < 1e-9 and abs(got["panned"]["dy"] + 7.25) < 1e-9, got["panned"]
+    assert abs(got["huge"]["dx"] - 286) < 1e-9 and abs(got["huge"]["dy"] + 237) < 1e-9, got["huge"]
+    assert got["atMin"] == {"k": 1, "dx": 0, "dy": 0}, "适配视图下平移必须为 0"
+    assert got["maxK"] == 40 and got["minK"] == 1, "缩放范围 1..40"
+    assert got["got"] == {"k": 2.5, "dx": 30, "dy": 20}, got["got"]
+    assert got["clampHost"] == {"k": 1, "dx": 0, "dy": 0}, got["clampHost"]
+    assert abs(got["pt"]["x"] - 300) < 1e-9 and abs(got["pt"]["y"] - 150) < 1e-9, got["pt"]
+    assert got["inside"] is True and got["outside"] is False, (got["inside"], got["outside"])
+    assert got["blind"] is True, "映射拿不到时必须按在框内（宁可能滚，不能静默失灵）"
+
+
+_VIEW_INTERACTION_PROBE = r"""
+const fs=require('fs');
+const src=fs.readFileSync(process.argv[2],'utf8');
+const winListeners={};
+function addWin(t,fn){(winListeners[t]=winListeners[t]||[]).push(fn);}
+function removeWin(t,fn){const a=winListeners[t]||[];const i=a.indexOf(fn);if(i>=0)a.splice(i,1);}
+function E(t){
+  return {tagName:String(t).toUpperCase(),children:[],attrs:{},style:{},className:'',textContent:'',
+    listeners:{},
+    appendChild(c){c.parentNode=this;this.children.push(c);return c},
+    removeChild(c){c.parentNode=null;const i=this.children.indexOf(c);if(i>=0)this.children.splice(i,1);return c},
+    setAttribute(k,v){this.attrs[k]=String(v)},getAttribute(k){return this.attrs[k]||null},
+    addEventListener(k,fn){(this.listeners[k]=this.listeners[k]||[]).push(fn)},
+    removeEventListener(k,fn){const a=this.listeners[k]||[];const i=a.indexOf(fn);if(i>=0)a.splice(i,1)},
+    querySelector(sel){ if(sel==='svg.maneuver3d'){ return (this.children||[]).find(c=>c.tagName==='SVG')||null; } return null; },
+    querySelectorAll(){return []},
+    getBoundingClientRect(){return {width:720,height:560,left:0,top:0}},
+    get firstChild(){return this.children[0]||null}
+  };
+}
+const doc={createElementNS:(n,t)=>E(t),createElement:t=>E(t),createTextNode:t=>({nodeValue:t})};
+const sandbox={console,JSON,Math,Number,String,Object,Array,isFinite,RegExp,parseInt,isNaN,document:doc,
+  getComputedStyle:()=>({getPropertyValue:()=>''}),
+  addEventListener:addWin,removeEventListener:removeWin};
+sandbox.window=sandbox; sandbox.globalThis=sandbox;
+new Function('window','document','getComputedStyle',src)(sandbox,doc,sandbox.getComputedStyle);
+const M=sandbox.MANEUVER3D;
+const data={style:{point_color:'#D32F2F',base_color:'#388E3C',text:'#555555',grid_major:'#CCCCCC',grid_minor:'#E9E9E9',axis:'#8A8A8A'},
+  track_alt_m:[1000],track_speed_ms:[300],track_duration_s:0.6,
+  missiles:[{key:'A',delay_s:0.2},{key:'B',delay_s:0.45},{key:'C',delay_s:0.0}],
+  tracks:[
+    {key:'A',label:'A',alt_m:1000,speed_ms:300,t_end_s:0.6,peak_n_g:20,radius_m:100,left:[[0,0],[30,0],[60,0],[90,4],[120,10]]},
+    {key:'B',label:'B',alt_m:1000,speed_ms:300,t_end_s:0.6,peak_n_g:25,radius_m:90,left:[[0,0],[30,0],[60,0],[90,10],[115,35]]},
+    {key:'C',label:'C',alt_m:1000,speed_ms:300,t_end_s:0.6,peak_n_g:30,radius_m:80,left:[[0,0],[30,2],[60,12],[90,30],[115,55]]}
+  ]};
+const host=E('div');
+host.ownerDocument={defaultView:sandbox};
+const res=M.render(host,data,[{key:'A',tag:null},{key:'B',tag:null},{key:'C',tag:null}],'A',1000,300);
+const out={err:res.error,k0:M.viewStateOf(host).k};
+function ev(o){o.preventDefault=o.preventDefault||function(){this.defaultPrevented=true;};return o;}
+const wheel=host.listeners.wheel[0];
+// 框线外滚轮：不拦截、不缩放
+const eOut=ev({clientX:10,clientY:10,deltaY:-120,deltaMode:0});
+wheel(eOut);
+out.outside={prevented:!!eOut.defaultPrevented,k:M.viewStateOf(host).k};
+// 框线内滚轮（以指针为锚）：放大且 preventDefault
+const eIn=ev({clientX:300,clientY:280,deltaY:-120,deltaMode:0});
+wheel(eIn);
+out.inside={prevented:!!eIn.defaultPrevented,k:M.viewStateOf(host).k};
+// 拖动：先放大，然后按下（框内）→ window pointermove → pointerup
+M.viewStateSet(host,{k:2,dx:0,dy:0});
+M.redraw();
+host.listeners.pointerdown[0](ev({button:0,isPrimary:true,clientX:300,clientY:280,pointerId:7,target:E('g')}));
+out.dragStarted=!!(host._m3dDrag&&host._m3dDrag.active);
+const moveFns=(winListeners.pointermove||[]).slice();
+moveFns.forEach(fn=>fn(ev({clientX:340,clientY:295,pointerId:7})));
+out.dragMove={dx:M.viewStateOf(host).dx,dy:M.viewStateOf(host).dy};
+moveFns.forEach(fn=>fn(ev({clientX:300+5000,clientY:280+5000,pointerId:7})));
+const rect=M.rectOf(M.VIEW);
+out.dragClamp={dx:M.viewStateOf(host).dx,dy:M.viewStateOf(host).dy,maxX:rect.w/2,maxY:rect.h/2};
+(winListeners.pointerup||[]).slice().forEach(fn=>fn(ev({pointerId:7})));
+out.dragEnd={active:!!host._m3dDrag,moveListeners:(winListeners.pointermove||[]).length,upListeners:(winListeners.pointerup||[]).length};
+// 双击复位
+host.listeners.dblclick[0](ev({clientX:300,clientY:280}));
+out.afterDbl={k:M.viewStateOf(host).k,dx:M.viewStateOf(host).dx,dy:M.viewStateOf(host).dy};
+// 适配视图下按下不进入拖动
+host.listeners.pointerdown[0](ev({button:0,isPrimary:true,clientX:300,clientY:280,pointerId:8,target:E('g')}));
+out.fitNoDrag=!!host._m3dDrag;
+// 缩放后：点 inset 开关不进入拖动（拖动是主图操作）
+M.viewStateSet(host,{k:2,dx:0,dy:0});
+host.listeners.pointerdown[0](ev({button:0,isPrimary:true,clientX:300,clientY:280,pointerId:9,
+  target:{closest:(sel)=>sel==='.m3d-inset-toggle'?{}:null}}));
+out.toggleNoDrag=!!host._m3dDrag;
+out.wheelListeners=(host.listeners.wheel||[]).length;
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def test_sandbox_viewport_wheel_and_drag_are_really_wired(tmp_path):
+    """把滚轮/拖动事件真喂给渲染器的监听器（node DOM 桩）：框外不拦、框内放大、拖动 1:1、边界夹取、松手清理、双击复位。"""
+    got = _run_node_maneuver(tmp_path, "p_view_interaction.js", _VIEW_INTERACTION_PROBE)
+    assert got["err"] is None and got["k0"] == 1, got
+    assert got["outside"] == {"prevented": False, "k": 1}, got["outside"]
+    assert got["inside"]["prevented"] is True and 1.1 < got["inside"]["k"] < 1.3, got["inside"]
+    assert got["dragStarted"] is True, "放大后框内按下没有进入拖动"
+    assert abs(got["dragMove"]["dx"] - 40) < 1e-9 and abs(got["dragMove"]["dy"] - 15) < 1e-9, got["dragMove"]
+    assert abs(got["dragClamp"]["dx"] - got["dragClamp"]["maxX"]) < 1e-9, got["dragClamp"]
+    assert abs(got["dragClamp"]["dy"] - got["dragClamp"]["maxY"]) < 1e-9, got["dragClamp"]
+    assert got["dragEnd"] == {"active": False, "moveListeners": 0, "upListeners": 0}, got["dragEnd"]
+    assert got["afterDbl"] == {"k": 1, "dx": 0, "dy": 0}, got["afterDbl"]
+    assert got["fitNoDrag"] is False, "适配视图下不该进入拖动"
+    assert got["toggleNoDrag"] is False, "点 inset 开关不该触发拖动"
+    assert got["wheelListeners"] == 1, "重画多次后 wheel 监听被重复绑定"

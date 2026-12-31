@@ -165,7 +165,7 @@ href="./figures/fig_bg_plane_static.svg">SVG</a></p>
 <h2>机动性能对比</h2>
 <p class="pagesub">横轴动压、纵轴最大可用过载；左栏选中哪几枚，这里就画哪几枚。
 统一按空重一条曲线；拐点以后由过载指令封顶。图1 的竖直截线 = 选定动压（点选 / 拖动 / 滑杆），
-图2 只画这一条动压的分解；第三张在框线内滚轮缩放、双击复位。</p></div>
+图2 只画这一条动压的分解；第三张在框线内滚轮缩放、按住拖动平移、双击复位。</p></div>
 <!-- 数据版本（P2）：归档版本加载中/失败回退时在这里显示一行可读状态（本地数据时不显示）。 -->
 <div class="man-ver" id="manver" hidden></div>
 <section class="card figcard" id="man1">
@@ -192,11 +192,12 @@ href="./figures/fig_bg_plane_static.svg">SVG</a></p>
 </section>
 <section class="card figcard" id="man3">
 <header class="cardhead"><div class="cardtitle"><span class="fignum">03</span><div>
-<h2>机动沙盒：始终最大过载转弯</h2><p>俯视图 · 左转轨迹（右转与它对称）· ◇ 开始机动（延迟结束）· 左下为局部放大（可隐藏/显示）· 框线内滚轮缩放 / 双击复位</p></div></div>
+<h2>机动沙盒：始终最大过载转弯</h2><p>俯视图 · 左转轨迹（右转与它对称）· ◇ 开始机动（延迟结束）· 左下为局部放大（可隐藏/显示）· 框线内滚轮缩放 · 按住拖动平移 · 双击复位</p></div></div>
 <div class="cardtools"><span class="figstate" id="man3state">待渲染</span>
+<span class="figstate" id="man3zoom" hidden></span>
 <span class="envtag" id="man3env">环境取左栏</span>
-<button type="button" class="tool" id="man3zin" title="放大">+</button>
-<button type="button" class="tool" id="man3zout" title="缩小">−</button>
+<button type="button" class="tool" id="man3zin" title="放大（以图心为锚）">+</button>
+<button type="button" class="tool" id="man3zout" title="缩小（以图心为锚）">−</button>
 <button type="button" class="tool" id="man3zreset" title="复位（也可双击图面）">⟲</button></div></header>
 <div class="figbox" id="man3box"><div class="figs2d-host" id="man3host"></div></div>
 <details class="fignotes" open><summary>读图</summary><ul class="notes" id="man3notes"></ul></details>

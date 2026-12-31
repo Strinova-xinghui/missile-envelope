@@ -265,6 +265,8 @@ missile_class() 并只覆盖 guide()**（内核源码只读，不修改）。
 
 ## 9. 沙盒的缩放
 
+> ⚠ 2026-12-31：本节与 §12.1 的旧缩放口径（图心锚点、无拖动）已被 §17 **整体取代**；下面仅作历史记录。
+
 **只在框线内**响应滚轮（以图心为锚缩放）与双击复位，右上角另有 − / ＋ / ⟲；
 框线外滚轮直接放行给页面滚动。判定不依赖 CSS 尺寸假设：用 `getBoundingClientRect()`
 与 `preserveAspectRatio="xMidYMid meet"` 的等比映射把指针换成 viewBox 坐标，再和 `rectOf(VIEW)` 比；
@@ -397,6 +399,7 @@ Derby 的 n（31.0 G）确实中规中矩（和 120C 的 30.7 基本并列），
 
 判据：`-k zoom`（4 项，含 2 条反证）—— 图1 源码里一个缩放出口都不许留、按钮 id 不许回页面；
 图3 的 wheel 必须先 `insidePlot` 后 `preventDefault`、降级分支必须 `return true`、`drawEnd(plotted,` 必须在裁剪层里。
+（2026-12-31 §17 重做视口后，旧的两个缩放实现细节全部替换；「图1 不缩放」与「图3 只在框线内响应」这两条口径不变。）
 
 ## 13. 双脉冲弹在这一页的口径：**只覆盖第一脉冲**（2026-12-01）
 
@@ -593,3 +596,52 @@ il_python_4 #dc5985）；13 个 `data-kept=1` 仍全部无互压，截图确认�
   全量项数 861→**862**；`make_dist --sync-docs` 更新计数。
 - 真浏览器（部署后）：选 PL-15 的远射性能页，2D 两张散点各 2 点，**3D 图3 里同时看到实心主点和空心仅一级环（两处位置不同）**；
   标签含「cn_pl15」「cn_pl15（仅一级）」。
+
+
+## 17. 2026-12-31 机动沙盒视口重做：缩放 + 拖动平移（从头构建）
+
+用户口径：「为机动沙盒图加入缩放能力，不参考此前旧版的缩放实现，从头构建」「不止缩放，还有有拖动能力」。
+
+- **旧实现整套删除**（不是留着不调用）：`maneuver3d.js` 的 `M.ZOOM / M.zoomOf / M.zoomSet / M.scaled / M.resetZoom / bindZoom`、
+  宿主上的 `_m3dZoom / _m3dZoomBound`、`fit.panX/panY`、中心锚点滚轮与旧 dblclick 绑定全部移除。
+  `maneuver2d.js` 的图1 不缩放口径（§12.1）保持不变。
+- **新视口状态**：宿主 `host._m3dViewport = { k, dx, dy }`（重画/切弹保留）。k 是相对 `fitPoints` 的倍数
+  （1..40）；dx/dy 是相对画区中心、以 viewBox 像素计的平移。
+  屏幕 = 画区中心 + k·(适配投影 − 画区中心) + (dx, dy)；只有唯一比例 `s·k`，x/z 仍共用一个比例（放大后圆还是圆）。
+- **纯函数**（node 可逐值）：`viewClamp`、`viewStateOf/viewStateSet`、`viewFit`、
+  `viewZoomedAt`（指针锚定：锚点底下的画面保持不动）、`viewPanned`（叠加屏幕位移，1:1）。
+  平移夹取 `|dx| ≤ (k−1)·rect.w/2`、`|dy| ≤ (k−1)·rect.h/2`：放大后的原画区永远盖满框线，
+  拖不出空白，也不会把图拖丢。
+- **指针坐标**：`clientToView` 首选 `svg.getScreenCTM()`（含 CSS 缩放），拿不到退到 `getBoundingClientRect()`
+  + `preserveAspectRatio="xMidYMid meet"` 的等比映射；两者都拿不到返回 null。
+  滚轮以指针 viewBox 坐标为锚（factor = 1.0015^(−deltaY)，deltaMode 归一）；拖动每步把两次 client 坐标
+  都换成 viewBox 再相减，所以任何 CSS 宽度下都 1:1 跟手 —— 旧版 2026-11-25「拖 1 动 2」的根因正是直接拿 CSS 像素当 viewBox 单位。
+- **交互**：
+  - 框线内滚轮 = 以指针为锚缩放（向上滚放大）；框线外放行页面滚动（先 `insidePlot` 再 `preventDefault`）。
+  - 放大后、框线内按住拖动 = 平移。移动/松手监听挂 window（每次重画会替换 SVG，节点上的 pointer capture 会随节点一起丢）；
+    `pointercancel` / `blur` 兜底；非主键、非主指针、以及按在 inset 开关上都不启动拖动；
+    放大时 SVG `touch-action:none`，光标 grab（拖动中 grabbing），适配视图恢复默认。
+  - 双击框线内 = 复位；卡片右上 − / ＋ / ⟲ 走 `M3.zoomBy(host, factor)`（缺省锚点 = 画区中心）与 `M3.resetView(host)`。
+  - 标题栏新增 `#man3zoom` 标签：`M.onViewChange` 回调 → app.js `manSyncZoom()` 显示「缩放 N×」，1× 时隐藏
+    （不再把倍数写进图内右上角，那里会压住复制/导出按钮）。
+  - 放大/平移后末端点已出框的轨迹不再画末端标签（否则标签全挤到框角）；框内的照旧 `labelLayout` 避让，
+    基准加粗随 item 走。半径环、轨迹、开始机动菱形、发射点随视口；左下 inset 与隐藏/显示开关仍固定不动。
+- **文案**：index.html 卡片副标题与读图说明改为「框线内滚轮缩放 · 按住拖动平移 · 双击复位」；按钮 title 注明以图心为锚；
+  app.js 图注同步。
+- **判据**：
+  - `test_sandbox_viewport_is_rebuilt_from_scratch`：旧缩放出口整套不存在；新纯函数与 wheel/pointerdown/dblclick、
+    window pointermove/up、pointercancel/blur 都在；app.js 只接 `M3.zoomBy/M3.resetView`，含 `manSyncZoom`/`onViewChange`；
+    index.html 有「按住拖动平移」与 `#man3zoom`。
+  - `test_sandbox_view_model_zooms_at_pointer_and_pans_1to1`：3× 等比例；指针锚定前后误差 <1e-9；
+    `viewZoomedAt({k:2},→3.4,锚点)` = `{dx:−42, dy:28}`；`viewPanned` 1:1；k=2 时夹到 ±286/±237；k∈[1,40]；
+    `clientToView`（1440×1120、left 10/top 20 → 2×；client(610,320) → view(300,150)）；insidePlot 内/外/映射失败三态。
+  - `test_sandbox_viewport_wheel_and_drag_are_really_wired`：node DOM 桩真喂事件 —— 框外滚轮不拦不缩、
+    框内放大且 `preventDefault`；按下→window `pointermove` 位移 (40,15)→dx/dy +40/+15；超界拖到夹取上限；
+    `pointerup` 清掉拖动状态与 window 监听；双击复位；适配视图/inset 开关上按下不启动拖动；重画多次 wheel 监听仍只有 1 份。
+  - `test_sandbox_viewport_only_reacts_inside_the_frame` + 反证（删 `insidePlot` / 把 `preventDefault` 提前都必须红）；
+    `_START_RENDER_PROBE` 用 2.5×（dx=30, dy=20）验 inset 不动、`pixelsPerMeter` 正好 ×2.5。
+  - 真浏览器（本地站，左栏 13 枚选中、11 枚有轨迹）：鼠标在 (670,401) 滚轮 −240 → `k=1.4329, dx=16.28, dy=−3.63`，
+    锚点反算 (300.12,279.82)（鼠标坐标取整前为 300,280）；按钮 + 两次 → k=1.8225；
+    按住从 (670,401) 拖到 (720,430) → dx 16.28→85.36、dy −3.63→36.43（≈ +69.08 / +40.07 viewBox 像素，1:1）；
+    拖动中 cursor=grabbing、松手 grab；双击复位 k=1/0/0；连点 + 到 40× 封顶；框线外顶边滚轮不缩放且页面滚动 +200px；
+    标题栏显示「缩放 1.43×」；inset 11 标签、主图 11 个开始机动菱形不变。
