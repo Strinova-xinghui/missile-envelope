@@ -184,13 +184,31 @@
     var ent = drawableEntries(catalog);
     var want = null;
     if (keys) { want = {}; keys.forEach(function (k) { want[String(k)] = 1; }); }
-    var pts = want ? ent.filter(function (m) { return want[m.key]; }) : ent;
+    var pts = want ? ent.filter(function (m) { return want[m.key]; }) : ent.slice();
+    // 2026-12-31 同步远射散点：选 PL-15 时若目录带 stage1，自动追加「仅一级」独立坐标点（空心环）。
+    // 只在 keys 显式选中 cn_pl15 时追加；keys=null 的旧全量调用口径不变（不会改变既有测试的计数）。
+    if (want && want['cn_pl15']) {
+      var ex = [];
+      pts.forEach(function (m) {
+        ex.push(m);
+        if (String(m.key) === 'cn_pl15' && m.stage1 && typeof m.stage1 === 'object' &&
+            isFinite(+m.stage1.dv) && isFinite(+m.stage1.bc) && isFinite(+m.stage1.ginv)) {
+          var v = {};
+          Object.keys(m).forEach(function (k) { v[k] = m[k]; });
+          v.label = (m.label || m.key) + '（仅一级）';
+          v.dv = +m.stage1.dv; v.bc = +m.stage1.bc; v.ginv = +m.stage1.ginv;
+          v.stage1_only = true;
+          ex.push(v);
+        }
+      });
+      pts = ex;
+    }
     // 空集也要有个确定的取景框：用"全部可画条目"的域（不随选择跳变）
     var ax = fig3Axes(pts.length ? pts : ent);
     return {
       points: pts.map(function (m) {
         return { key: m.key, label: m.label || m.key, full_name: m.full_name || m.key,
-                 dv: +m.dv, beta: +m.bc, ginv: +m.ginv };
+                 dv: +m.dv, beta: +m.bc, ginv: +m.ginv, hollow: !!m.stage1_only };
       }),
       baseKey: st.baseKey,
       axes: [{ id: 'dv', role: 'x', lim: ax.dv }, { id: 'beta', role: 'y', lim: ax.beta },
@@ -1028,8 +1046,10 @@
 
     // 点云：切换弹种时重建（几百个点，代价可以忽略）。
     function buildCloud() {
-      // 全部点走同一个 disc 程序；B_MISS 恒空（保留缓冲只为统计口径一致）。
+      // 普通点走 disc 程序；PL-15「仅一级」空心点走现成的 ring 程序（B_MISS），
+      // 与 ΔV–β / β–ginv 两张 2D 散点的 hollow 点同一语义。
       var pos = [], col = [], idx = [];
+      var rpos = [], rcol = [], ridx = [];
       var pts = d.points || [];
       // ⚠ 必须读**当前**基准弹，不能读 d.baseKey —— d 是构建时冻结的数据快照，
       //   用户换基准弹后它仍是旧值，绿标就永远停在原来那枚。
@@ -1040,14 +1060,22 @@
         var it = pts[i];
         var p = dataPos(d, it.beta, it.ginv, it.dv);
         var c = (baseKey && it.key === baseKey) ? needColor(colors, "base") : needColor(colors, "point");
+        if (it.hollow) {
+          rpos.push(p[0], p[1], p[2]);
+          rcol.push(c[0], c[1], c[2]);
+          ridx.push(ridx.length);
+          continue;
+        }
         pos.push(p[0], p[1], p[2]);
         col.push(c[0], c[1], c[2]);
         idx.push(idx.length);
       }
       var sz = [];
       for (var j = 0; j < idx.length; j++) { sz.push(0.020); }
+      var rsz = [];
+      for (var j = 0; j < ridx.length; j++) { rsz.push(0.032); }
       B_HIT = uploadBuf({ pos: pos, col: col, size: sz, idx: idx }, L_DISC, B_HIT);
-      B_MISS = uploadBuf({ pos: [], col: [], size: [], idx: [] }, L_RING, B_MISS);
+      B_MISS = uploadBuf({ pos: rpos, col: rcol, size: rsz, idx: ridx }, L_RING, B_MISS);
     }
 
     function fit(aspect) {
