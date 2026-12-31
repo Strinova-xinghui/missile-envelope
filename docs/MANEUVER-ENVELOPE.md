@@ -575,3 +575,21 @@ il_python_4 #dc5985）；13 个 `data-kept=1` 仍全部无互压，截图确认�
   坐标不同、无 stage1 时退回 1 点、PL-12+PL-15 混合 3 点）。真浏览器（本地新 catalog）选 PL-15：
   ΔV–β 图 2 点 `cn_pl15`（实心）+`cn_pl15~stage1`（空心），标签 `PL-15` / `PL-15（仅一级）`，坐标 1306.4/3064.0 与 1016.2/3475.9；
   图2 同样 2 点（β 3064/3475.9，ginv 0.01077/0.00949）。
+
+### 16.1 2026-12-31 追加：三维空间图（图3 / β–ginv–ΔV）同步 PL-15「仅一级」点
+
+用户反馈：「三维空间图没有同步」。前面只改了 ΔV–β / β–ginv 两张 2D 散点，3D 图3 的 `modelOf()` 仍只输出主点。
+
+- `fig3.js` `modelOf(catalog, keys, st)`：仅当 `keys` 显式包含 `cn_pl15` 且该行有有限 `stage1` 时，在主点后追加一个独立点：
+  同样 `key: 'cn_pl15'`、`label = 主 label + '（仅一级）'`、`dv/beta/ginv = stage1`、`hollow: true`；追加发生在
+  `fig3Axes(pts)` 之前，所以三根轴域把仅一级点也包进来（不会被裁到盒外）。`keys=null` 的旧全量调用口径不变。
+- `viewer.buildCloud()`：普通点仍走 disc 程序 `B_HIT`（size 0.020）；`hollow` 点走现成的 ring 程序 `B_MISS`（FS_RING，size 0.032）
+  → 三维里是空心环，与 2D 空心圆同一语义。颜色仍按 `it.key === baseKey` 决定（PL-15 当基准时主点+仅一级环同为绿，否则同红）；
+  标签由 `paintLabels()` 的 `d.points` 自动带上；`labels` 用主 label 派生的「（仅一级）」。
+- 旧归档 catalog 没有 `stage1` 时：3D 也只画一个主点（向后兼容）；选 PL-12 等其它弹不会多出环。
+- 判据：`tests/test_fig3_static.py` 的 NODE_HOST 增 `models` 读取，新测试
+  `test_fig3_model_syncs_the_pl15_stage1_hollow_point` 验：`modelOf(cat,['cn_pl15'])` 2 点（main hollow=false / 仅一级 hollow=true、
+  坐标等于 stage1、labels 区分、三轴 lim 包住仅一级）；无 stage1 回退 1 点；选 PL-12 仅 1 点。`-k fig3` 87 通过 / 3 跳过 / 0 失败。
+  全量项数 861→**862**；`make_dist --sync-docs` 更新计数。
+- 真浏览器（部署后）：选 PL-15 的远射性能页，2D 两张散点各 2 点，**3D 图3 里同时看到实心主点和空心仅一级环（两处位置不同）**；
+  标签含「cn_pl15」「cn_pl15（仅一级）」。

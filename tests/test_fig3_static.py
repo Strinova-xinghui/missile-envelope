@@ -109,6 +109,13 @@ const out = { axes: {}, labels: {}, halo: {}, api: { mount: typeof F.mount, fig3
                           lo: lo, hi: hi,
                           colors: buf.col.slice(0, 3), size: buf.size.slice(0, 1)};
 });
+(spec.models || []).forEach(function (t) {
+  const st = F.styleOf(t.style || {}, t.catalog || {});
+  const d = F.modelOf(t.catalog || {}, t.keys, st);
+  out.models = out.models || {};
+  out.models[t.name] = { points: d.points,
+    axes: d.axes.map(function (a) { return { id: a.id, lim: a.lim }; }) };
+});
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -650,3 +657,40 @@ def test_fig3_static_axis_tick_label_checker_catches_an_empty_label(tmp_path):
     assert problems and any("空的" in p for p in problems), problems
     print("[fig3_static] 反证：把 %s 轴的标签置空被抓到 %d 处（%s）✓"
           % (bad_axis, len(problems), problems[0][:44]))
+
+
+def test_fig3_model_syncs_the_pl15_stage1_hollow_point(tmp_path):
+    """2026-12-31：远射散点加了 PL-15「仅一级」独立点后，三维图也必须同步（同坐标 + hollow 标记）。"""
+    if not _node():
+        pytest.skip("本机没有 node")
+    import copy
+    cat = _catalog()
+    rows = {m['key']: m for m in cat['missiles']}
+    assert rows['cn_pl15'].get('stage1'), 'catalog 缺 PL-15 stage1 对照点'
+    style = _halo_style()
+    style.update({'layer_color': '#29a07a', 'layer_alpha': 0.55})
+    pl12 = rows['PL-12']
+    pl15 = rows['cn_pl15']
+    cat_with = {'standard': 'PL-12', 'missiles': [pl12, pl15]}
+    no_stage = copy.deepcopy(pl15)
+    no_stage.pop('stage1', None)
+    cat_without = {'standard': 'PL-12', 'missiles': [pl12, no_stage]}
+    got = _probe(tmp_path, {'models': [
+        {'name': 'pl15', 'catalog': cat_with, 'keys': ['cn_pl15'], 'style': style},
+        {'name': 'pl15_no_stage', 'catalog': cat_without, 'keys': ['cn_pl15'], 'style': style},
+        {'name': 'pl12', 'catalog': cat_with, 'keys': ['PL-12'], 'style': style},
+    ]})['models']
+    pts = got['pl15']['points']
+    assert len(pts) == 2, pts
+    main, extra = pts[0], pts[1]
+    assert main['key'] == 'cn_pl15' and extra['key'] == 'cn_pl15'
+    assert main['hollow'] is False and extra['hollow'] is True, '3D 的仅一级点要标 hollow（走 ring 程序）'
+    assert '仅一级' in extra['label'] and extra['label'] != main['label'], extra['label']
+    s = pl15['stage1']
+    assert abs(extra['dv'] - s['dv']) < 1e-9 and abs(extra['beta'] - s['bc']) < 1e-9 and abs(extra['ginv'] - s['ginv']) < 1e-9
+    assert (extra['dv'], extra['beta'], extra['ginv']) != (main['dv'], main['beta'], main['ginv']), '三维两个点也必须是独立坐标'
+    axes = {a['id']: a['lim'] for a in got['pl15']['axes']}
+    for axis, val in (('dv', s['dv']), ('beta', s['bc']), ('ginv', s['ginv'])):
+        assert axes[axis][0] <= val <= axes[axis][1], (axis, val, axes[axis], '仅一级点被轴域裁掉了')
+    assert len(got['pl15_no_stage']['points']) == 1, '无 stage1 的旧目录在 3D 退回单个全燃点'
+    assert len(got['pl12']['points']) == 1, '未选 PL-15 时不会凭空多一个仅一级点'

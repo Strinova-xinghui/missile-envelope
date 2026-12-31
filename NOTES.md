@@ -4372,3 +4372,12 @@ svg 根下 title 数必须为 0，三个测试点各带 1 个 title 且文字含
 - **测试**：`test_catalog.py` +1（仅 PL-15 有 stage1、ΔV 更小、β 更大、ginv 更小、helper 一致）；`test_figs2d.py` +1 node 探针（两张图各 2 点、inst/hollow/填色/标题/坐标、无 stage1 回退 1 点、PL-12+PL-15 混合 3 点）；`tests/test_maneuver.py` math/render/copy 断言更新（左下方、`tog`、点击切换隐藏→显示循环、旧右下表述删掉）。全量项数 859→**861**（+2），后续 `make_dist --sync-docs` 更新计数。
 - **真浏览器**：live 数据 13 弹：左下方 inset、13 个彩色时间/距离标签；点开关后 inset 与 13 标签消失、主图 13 个标点仍在、按钮文案变「显示局部放大」，再点恢复。本地新 catalog 选 PL-15：ΔV–β 图 2 点（cn_pl15 实心 + cn_pl15~stage1 空心），标签 PL-15 / PL-15（仅一级），坐标 (1306.4,3064.0)/(1016.2,3475.9)；β–ginv 图同样 2 点（3064/3475.9, 0.01077/0.00949）。
 - 文档：`docs/MANEUVER-ENVELOPE.md` §15.5 + §16。
+- **上线（2026-12-31 08:39）**：提交 `926b480`，lastest `cea2e8e7`，云端 force run `52871585592` 成功（gh-pages `b349a074`）；线上 `maneuver3d.js` 59815 B、`figs2d.js` 44755 B = 工作区新版；live `catalog.js` = schema 4，`cn_pl15.stage1` 与本地一致（dv 1016.215、bc 3475.926、ginv 0.009491）。真浏览器线上验证：第 1 张远射散点图选 PL-15 同时出现 `cn_pl15`（实心，ΔV 1306.4/β3064.0）与 `cn_pl15~stage1`（空心，ΔV1016.2/β3475.9，data-hollow=1）两个点，图2 同样 2 点；线上13 弹机动沙盒：inset rect (64,285,270,184) 在左下、13 个彩色标签，点开关→inset=false/labels=0/main=13/按钮「显示局部放大」，再点→inset=true/labels=13/「隐藏局部放大」。全量 861 项 = 833 通过 / 28 跳过 / 0 失败（334.4 s）。
+  （线上 `cn_pl15` 主点显示名沿用活目录里的 key；`仅一级` 点的标签自动继承主点 label，所以线上显示 `cn_pl15（仅一级）`，本地带显示名表时显示 `PL-15（仅一级）`。）
+
+## 80. 2026-12-31 追加：三维空间图同步 PL-15「仅一级」独立点
+
+- 用户反馈：「三维空间图没有同步」。`fig3.js modelOf(catalog, keys, st)`：仅当 keys 显式含 cn_pl15 且行有 stage1 时，主点后追加同 key、label + '（仅一级）'、dv/beta/ginv=stage1、hollow:true；追加在 fig3Axes 之前，轴域包住仅一级点；keys=null 旧口径不变。
+- `viewer.buildCloud()`：hollow 点不进 disc `B_HIT`，改走现成 ring `B_MISS`（FS_RING，size 0.032，主点 disc size 0.020）→ 3D 空心环；颜色沿用 key/baseKey 规则，标签由 paintLabels 的 d.points 自动带上；无 stage1 的旧归档仍只画主点。
+- 测试：tests/test_fig3_static.py NODE_HOST 增 models 输出 + `test_fig3_model_syncs_the_pl15_stage1_hollow_point`（2 点、hollow、stage1 坐标、轴域包住、无 stage1 回退 1 点、PL-12 仅 1 点）；`-k fig3` 87 通过/3 跳过/0 失败；全量 861→862，make_dist --sync-docs。
+- 文档：`docs/MANEUVER-ENVELOPE.md` §16.1。
