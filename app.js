@@ -1357,7 +1357,7 @@ function manNotes(d, keys) {
     "◇ 开始机动：时间 t = delay_s（guidance.warmUpTime + guidanceAutopilot.timeOut），位置 = 该弹俯视轨迹在 t 时刻的插值。左下角插图把「发射 → 开始机动 → 之后一小段」局部放大（x / z 同比例；左下角按钮可隐藏/显示），每个菱形旁直接标出「时间s · 距发射点m」（如 1.0s · 369m），标签文字颜色与该弹曲线一致；悬停菱形看 x / z 坐标。",
     "9X / R-73 / R-74 等使用分段 PID（guidanceAutopilot.pid0…）：内核仍按时间表插值 PID 增益；这些弹 warmUpTime=1.0 s，1.0 s 内直飞、之后指令开启，再加上 PID 响应，看起来会先直飞一段再猛拉。沙盒保留内核 PID，没有另加经验延迟。",
     "环境参数取左栏的发射高度与发射速度；轨迹在构建期按网格解算，这里双线性插值（实测残差 ≤ 约 1% 半径）。",
-    "缩放只在框线内响应：鼠标在图框里滚轮才缩放（以图心为锚），双击复位；也可用右上角 − / ＋ / ⟲。",
+    "缩放与拖动只在框线内响应：在图框里滚轮缩放（以指针为锚），放大后按住拖动平移，双击复位；也可用右上角 − / ＋ / ⟲。框线外滚轮照常滚页面。",
     "框线外滚轮照常滚页面 —— 这条是 2026-12-04 用户口径改的（以前绑整块卡片，误触太容易）。",
     "比例只有一个，所以放大后圆还是圆。",
     missing.length ? ("这些型号没有预计算轨迹（沙盒只跑默认 11 弹池）：" + missing.join("、"))
@@ -1365,6 +1365,20 @@ function manNotes(d, keys) {
          "、初速 " + (spds.length ? spds[0] + "–" + spds[spds.length - 1] + " m/s" : "—") +
          "；超出按边界取。")
   ]);
+}
+
+// 沙盒的当前缩放倍数（卡片标题栏的小标签）：视口由 MANEUVER3D 管，这里只读状态。
+function manSyncZoom() {
+  var tag = $("#man3zoom"), host = $("#man3host"), M3 = window.MANEUVER3D;
+  if (!tag) { return; }
+  var k = 1;
+  if (M3 && typeof M3.viewStateOf === "function" && host) {
+    var v = M3.viewStateOf(host);
+    k = v && isFinite(+v.k) ? +v.k : 1;
+  }
+  var zoomed = k > 1.0001;
+  tag.hidden = !zoomed;
+  if (zoomed) { setText(tag, "缩放 " + k.toFixed(2) + "×"); }
 }
 
 function manRender() {
@@ -1412,6 +1426,7 @@ function manRender() {
       M3.render($("#man3host"), d, keys, baseKey, manLaunchAlt(), manLaunchSpeed());
       manState("man3state", "已渲染 " + keys.length + " 枚");
       manSyncEnv();
+      manSyncZoom();
     } else { bad.push("maneuver3d.js 没加载（图3 画不出来）"); }
   } catch (e) { bad.push("图3：" + ((e && e.message) || e)); }
   manNotes(d, insts);
@@ -1679,21 +1694,22 @@ function pageBoot() {
       if (PAGE.cur === "maneuver") { manRender(); }
     });
   });
-  // 缩放按钮（滚轮与拖拽在渲染器里）。
+  // 机动沙盒视口按钮：走 2026-12-31 从零重建的 M3 视口 API（zoomBy 以图心为锚并自行重画）。
+  // 滚轮缩放（以指针为锚）与按住拖动平移都在 maneuver3d.js 里；按钮只是同一套状态的两个入口。
+  // 视口一变（滚轮/拖动/按钮），渲染器就回调这里刷新标题栏的「缩放 N×」标签。
   var host = $("#man3host");
+  if (window.MANEUVER3D) { window.MANEUVER3D.onViewChange = function () { manSyncZoom(); }; }
   function zoomBy(factor) {
     var M3 = window.MANEUVER3D;
-    if (!M3 || typeof M3.zoomOf !== "function" || !host) { return; }
-    var z = M3.zoomOf(host);
-    M3.zoomSet(host, z.k * factor, z.x, z.y);
-    if (typeof M3.redraw === "function") { M3.redraw(); }
+    if (!M3 || typeof M3.zoomBy !== "function" || !host) { return; }
+    M3.zoomBy(host, factor);
   }
   if ($("#man3zin")) { $("#man3zin").onclick = function () { zoomBy(1.35); }; }
   if ($("#man3zout")) { $("#man3zout").onclick = function () { zoomBy(1 / 1.35); }; }
   if ($("#man3zreset")) {
     $("#man3zreset").onclick = function () {
       var M3 = window.MANEUVER3D;
-      if (M3 && typeof M3.resetZoom === "function" && host) { M3.resetZoom(host); }
+      if (M3 && typeof M3.resetView === "function" && host) { M3.resetView(host); }
     };
   }
   // ⚠ 2026-12-04 用户口径：**机动性能页的图1 不再缩放**（滚轮/按钮/双击全部撤掉）。

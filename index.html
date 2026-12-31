@@ -149,7 +149,7 @@ href="./figures/fig_bg_plane_static.svg">SVG</a></p>
 <h2>机动性能对比</h2>
 <p class="pagesub">横轴动压、纵轴最大可用过载；左栏选中哪几枚，这里就画哪几枚。
 统一按空重一条曲线；拐点以后由过载指令封顶。图1 的竖直截线 = 选定动压（点选 / 拖动 / 滑杆），
-图2 只画这一条动压的分解；第三张在框线内滚轮缩放、双击复位。</p></div>
+图2 只画这一条动压的分解；第三张在框线内滚轮缩放、按住拖动平移、双击复位。</p></div>
 <!-- 数据版本（P2）：归档版本加载中/失败回退时在这里显示一行可读状态（本地数据时不显示）。 -->
 <div class="man-ver" id="manver" hidden></div>
 <section class="card figcard" id="man1">
@@ -176,11 +176,12 @@ href="./figures/fig_bg_plane_static.svg">SVG</a></p>
 </section>
 <section class="card figcard" id="man3">
 <header class="cardhead"><div class="cardtitle"><span class="fignum">03</span><div>
-<h2>机动沙盒：始终最大过载转弯</h2><p>俯视图 · 左转轨迹（右转与它对称）· ◇ 开始机动（延迟结束）· 左下为局部放大（可隐藏/显示）· 框线内滚轮缩放 / 双击复位</p></div></div>
+<h2>机动沙盒：始终最大过载转弯</h2><p>俯视图 · 左转轨迹（右转与它对称）· ◇ 开始机动（延迟结束）· 左下为局部放大（可隐藏/显示）· 框线内滚轮缩放 · 按住拖动平移 · 双击复位</p></div></div>
 <div class="cardtools"><span class="figstate" id="man3state">待渲染</span>
+<span class="figstate" id="man3zoom" hidden></span>
 <span class="envtag" id="man3env">环境取左栏</span>
-<button type="button" class="tool" id="man3zin" title="放大">+</button>
-<button type="button" class="tool" id="man3zout" title="缩小">−</button>
+<button type="button" class="tool" id="man3zin" title="放大（以图心为锚）">+</button>
+<button type="button" class="tool" id="man3zout" title="缩小（以图心为锚）">−</button>
 <button type="button" class="tool" id="man3zreset" title="复位（也可双击图面）">⟲</button></div></header>
 <div class="figbox" id="man3box"><div class="figs2d-host" id="man3host"></div></div>
 <details class="fignotes" open><summary>读图</summary><ul class="notes" id="man3notes"></ul></details>
@@ -193,8 +194,8 @@ href="./figures/fig_bg_plane_static.svg">SVG</a></p>
 <!-- 数据两条路都通：`file://` 双击时浏览器按跨源拦掉 fetch，只有 <script src> 能读本地文件；
      托管环境两种都发（`catalog.json`/`notes.json` 与 `catalog.js`/`notes.js`），app.js 先看全局、
      没有全局才回落到 fetch。 -->
-<script src="./catalog.js?v=4294ea1c"></script>
-<script src="./maneuver.js?v=0355460f"></script>
+<script src="./catalog.js?v=18ea1c48"></script>
+<script src="./maneuver.js?v=f52d756c"></script>
 <script src="./versions.js?v=629e80c6"></script>
 <script src="./notes.js?v=b607f45c"></script>
 <script src="./figs2d.js?v=a44dd1d8"></script>
@@ -206,12 +207,12 @@ href="./figures/fig_bg_plane_static.svg">SVG</a></p>
      因为 app.js 一启动就要看 window.TRAJFAN 在不在（不在就只留静态图 + 一行说明）。 -->
 <script src="./traj3d.js?v=6a773221"></script>
 <script src="./maneuver2d.js?v=3d34d1d6"></script>
-<script src="./maneuver3d.js?v=393e5d4b"></script>
+<script src="./maneuver3d.js?v=ba5680de"></script>
 <!-- 预生成网格的客户端插值层（B 方案）：只读 ./iso_grid.js 的全局，零网络请求。
      ⚠ 必须在 app.js 之前 —— app.js 一启动就要看它在不在。 -->
 <script src="./isointerp.js"></script>
 <!-- datamine 现拉 + 当场推导（用户 2026-11-26）：派生态度是"不分发游戏数据，
      页面要许可后现拉"。本文件自带 #region-net，纯静态站（lite）那段会被构建期剥掉。 -->
-<script src="./app.js?v=8c1b8fca"></script>
+<script src="./app.js?v=d674cca1"></script>
 </body>
 </html>
