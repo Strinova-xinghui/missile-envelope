@@ -528,6 +528,16 @@ CSSEOF && wc -l .tmp_css2.txt
 .m3d-inset-toggle{cursor:pointer}
 .m3d-toggle-bg{fill:var(--card);stroke:var(--line);stroke-width:1}
 .m3d-inset-toggle:focus .m3d-toggle-bg{stroke:var(--accent)}
+/* 局部放大图改尺寸（2027-01-01）：8 个手柄 + 整圈透明边框命中带；色值只用主题变量 */
+.m3d-inset-edge{fill:transparent;pointer-events:all}
+.m3d-inset-handle{fill:var(--card);stroke:var(--line);stroke-width:1;pointer-events:all}
+.m3d-inset-handle:hover{stroke:var(--accent)}
+.m3d-inset-edge[data-inset-dir="n"],.m3d-inset-edge[data-inset-dir="s"]{cursor:ns-resize}
+.m3d-inset-edge[data-inset-dir="e"],.m3d-inset-edge[data-inset-dir="w"]{cursor:ew-resize}
+.m3d-inset-handle[data-inset-dir="n"],.m3d-inset-handle[data-inset-dir="s"]{cursor:ns-resize}
+.m3d-inset-handle[data-inset-dir="e"],.m3d-inset-handle[data-inset-dir="w"]{cursor:ew-resize}
+.m3d-inset-handle[data-inset-dir="nw"],.m3d-inset-handle[data-inset-dir="se"]{cursor:nwse-resize}
+.m3d-inset-handle[data-inset-dir="ne"],.m3d-inset-handle[data-inset-dir="sw"]{cursor:nesw-resize}
 .altpick select{padding:3px 6px;border:1px solid var(--line);border-radius:4px;
   background:var(--card);color:var(--fg);font:inherit;font-size:11px}
 /* 三块机动图的宿主高度（与两张平面图同一量级，避免大幅空白） */
