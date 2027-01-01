@@ -472,7 +472,8 @@
   };
 
   /* 局部放大图的布局（2026-12-31 用户紧急口径：从右下角改到左下角，并在左下角加隐藏/显示开关）。
-   * 固定在主画区左下角、不随主图缩放漂移；下方留一行给开关按钮（始终在左下角）。
+   * 默认固定在主画区左下角、不随主图缩放漂移；下方留一行给开关按钮（始终在左下角）。
+   * 2027-01-01 起可拖边框/四角改尺寸（状态 host._m3dInsetBox，见下方 insetClamp/insetResized）。
    * inset 背景是不透明卡片色。 */
   M.INSET = { w: 270, h: 184, margin: 12, left: 30, right: 8, top: 22, bottom: 24 };
   M.TOGGLE = { w: 118, h: 21, gap: 6, margin: 12 };
@@ -486,6 +487,100 @@
     var h = Math.min((opt && opt.h) || M.INSET.h, Math.max(120, r.h - 24));
     var bottom = r.y + r.h - M.TOGGLE.margin - M.TOGGLE.h - M.TOGGLE.gap;
     return { x: r.x + M.TOGGLE.margin, y: bottom - h, w: w, h: h };
+  };
+
+  /* ---- 局部放大图改尺寸（2027-01-01）：像图片对象一样，四边 + 四角都能拖 ----
+   * 尺寸状态按宿主记：host._m3dInsetBox = {x, y, w, h}（viewBox 坐标；重画/主图缩放/切弹不丢）。
+   * 不存状态时 = M.insetRectOf(rect) 的默认左下角小窗。
+   * 约束：最小 180×120；不超出主画区；底边不超过开关上方 6px（开关始终可点）。
+   * 命中与缩放都是纯几何（node 可测），事件层只负责把 client 坐标换算成 viewBox。 */
+  M.INSET_MIN = { w: 180, h: 120 };
+  M.INSET_HANDLE = 8;                 // 手柄方块边长（viewBox px）
+  M.INSET_HIT = 8;                    // 四边/四角的抓取半宽（viewBox px）
+  function insetBottomLimit(rect) {
+    var r = rect || M.rectOf(M.VIEW);
+    var t = M.insetToggleRectOf(r);
+    return t.y - M.TOGGLE.gap;
+  }
+  M.insetClamp = function (box, rect) {
+    var r = rect || M.rectOf(M.VIEW);
+    var mn = M.INSET_MIN, bottom = insetBottomLimit(r), b = box || {};
+    var w = +b.w, h = +b.h;
+    if (!isFinite(w) || w <= 0) { w = M.INSET.w; }
+    if (!isFinite(h) || h <= 0) { h = M.INSET.h; }
+    w = Math.min(Math.max(w, mn.w), r.w);
+    h = Math.min(Math.max(h, mn.h), Math.max(mn.h, bottom - r.y));
+    var x = +b.x, y = +b.y;
+    if (!isFinite(x)) { x = r.x + M.TOGGLE.margin; }
+    if (!isFinite(y)) { y = bottom - h; }
+    x = Math.min(Math.max(x, r.x), r.x + r.w - w);
+    y = Math.min(Math.max(y, r.y), bottom - h);
+    return { x: x, y: y, w: w, h: h };
+  };
+  M.insetBoxOf = function (host, rect) {
+    var r = rect || M.rectOf(M.VIEW);
+    var b = host && host._m3dInsetBox;
+    return M.insetClamp(b || M.insetRectOf(r), r);
+  };
+  M.insetBoxSet = function (host, box, rect) {
+    var b = M.insetClamp(box, rect);
+    if (host) { host._m3dInsetBox = b; }
+    return b;
+  };
+  /* 八向缩放：dir 由 n/s/e/w 组合（nw/ne/sw/se/n/s/e/w）。dx/dy 是 viewBox 位移；
+     拖哪条边就改哪条边、对边固定；到最小/边界就停（不会翻面）。 */
+  M.insetResized = function (box, rect, dir, dx, dy) {
+    var r = rect || M.rectOf(M.VIEW);
+    var b = M.insetClamp(box, r);
+    var mn = M.INSET_MIN, bottom = insetBottomLimit(r);
+    var d = String(dir || '');
+    var x = b.x, y = b.y, w = b.w, h = b.h;
+    var right = x + w, base = y + h;
+    var ddx = +dx || 0, ddy = +dy || 0;
+    if (d.indexOf('w') >= 0) {
+      var nx = Math.min(Math.max(x + ddx, r.x), right - mn.w);
+      w = right - nx; x = nx;
+    } else if (d.indexOf('e') >= 0) {
+      var nr = Math.min(Math.max(right + ddx, x + mn.w), r.x + r.w);
+      w = nr - x;
+    }
+    if (d.indexOf('n') >= 0) {
+      var ny = Math.min(Math.max(y + ddy, r.y), base - mn.h);
+      h = base - ny; y = ny;
+    } else if (d.indexOf('s') >= 0) {
+      var nb = Math.min(Math.max(base + ddy, y + mn.h), bottom);
+      h = nb - y;
+    }
+    return M.insetClamp({ x: x, y: y, w: w, h: h }, r);
+  };
+  /* 指针在 inset 的哪条边/哪个角：四边整圈都能抓，四角优先；不在边框带里返回 null。 */
+  M.insetDirAt = function (box, x, y, hit) {
+    var H = +hit || M.INSET_HIT;
+    var xi = +x, yi = +y;
+    if (!box || !isFinite(xi) || !isFinite(yi)) { return null; }
+    if (xi < box.x - H || xi > box.x + box.w + H ||
+        yi < box.y - H || yi > box.y + box.h + H) { return null; }
+    var nearW = Math.abs(xi - box.x) <= H;
+    var nearE = Math.abs(xi - (box.x + box.w)) <= H;
+    var nearN = Math.abs(yi - box.y) <= H;
+    var nearS = Math.abs(yi - (box.y + box.h)) <= H;
+    if (nearW && nearN) { return 'nw'; }
+    if (nearE && nearN) { return 'ne'; }
+    if (nearW && nearS) { return 'sw'; }
+    if (nearE && nearS) { return 'se'; }
+    if (nearN) { return 'n'; }
+    if (nearS) { return 's'; }
+    if (nearW) { return 'w'; }
+    if (nearE) { return 'e'; }
+    return null;
+  };
+  M.insetCursorOf = function (dir) {
+    var d = String(dir || '');
+    if (d === 'n' || d === 's') { return 'ns-resize'; }
+    if (d === 'e' || d === 'w') { return 'ew-resize'; }
+    if (d === 'nw' || d === 'se') { return 'nwse-resize'; }
+    if (d === 'ne' || d === 'sw') { return 'nesw-resize'; }
+    return '';
   };
   /* 隐藏/显示状态按宿主记（和缩放一样，重画/切导弹不丢）。默认显示。 */
   M.insetHiddenOf = function (host) { return !!(host && host._m3dInsetHidden); };
@@ -895,11 +990,45 @@
     return markers.length;
   }
 
+  /* 局部放大图的缩放手柄：四边中点 + 四角 8 个可见小方块，另配四条透明边框命中带（给 cursor）。
+   * 真正的命中在 M.insetDirAt（整圈边框带都能抓）；这里只画提示。CURSOR 全在 CSS 里（本文件零色值）。 */
+  function drawInsetHandles(svg, box) {
+    var g = el(svg, 'g', { 'class': 'm3d-inset-resize' });
+    el(g, 'title', {}, '拖动边框或四角改变局部放大图大小');
+    var t = 6;
+    var edges = [
+      ['n', box.x + 6, box.y - t / 2, box.w - 12, t],
+      ['s', box.x + 6, box.y + box.h - t / 2, box.w - 12, t],
+      ['w', box.x - t / 2, box.y + 6, t, box.h - 12],
+      ['e', box.x + box.w - t / 2, box.y + 6, t, box.h - 12]
+    ];
+    edges.forEach(function (e) {
+      if (e[3] > 0 && e[4] > 0) {
+        el(g, 'rect', { 'class': 'm3d-inset-edge', 'data-inset-dir': e[0],
+                        x: e[1], y: e[2], width: e[3], height: e[4] });
+      }
+    });
+    var hh = M.INSET_HANDLE / 2;
+    var pts = [
+      ['nw', box.x, box.y], ['n', box.x + box.w / 2, box.y], ['ne', box.x + box.w, box.y],
+      ['e', box.x + box.w, box.y + box.h / 2], ['se', box.x + box.w, box.y + box.h],
+      ['s', box.x + box.w / 2, box.y + box.h], ['sw', box.x, box.y + box.h],
+      ['w', box.x, box.y + box.h / 2]
+    ];
+    pts.forEach(function (pq) {
+      el(g, 'rect', { 'class': 'm3d-inset-handle', 'data-inset-dir': pq[0],
+                      x: pq[1] - hh, y: pq[2] - hh, width: M.INSET_HANDLE, height: M.INSET_HANDLE, rx: 1 });
+    });
+    return g;
+  }
+
   /* 左下角局部放大：把「发射点 → 开始机动 → 之后一小段」单独等比例放大。
-   * 主图等比缩放，局部窗仍 x/z 共用一个比例（不把圆弧拉歪）；窗口固定在图框内左下角（上方留一行开关）。 */
-  function drawInset(svg, rect, picked, colorOf, baseIdx, st, payload) {
+   * 主图等比缩放，局部窗仍 x/z 共用一个比例（不把圆弧拉歪）。
+   * 窗口默认在图框内左下角（上方留一行开关），可拖边框/四角改尺寸（状态见 host._m3dInsetBox）。 */
+  function drawInset(svg, rect, picked, colorOf, baseIdx, st, payload, box) {
     if (!picked.length) { return null; }
-    var box = M.insetRectOf(rect), inner = M.insetInnerOf(box);
+    box = box || M.insetRectOf(rect);
+    var inner = M.insetInnerOf(box);
     var dur = +(payload && payload.track_duration_s);
     if (!isFinite(dur) || dur <= 0) {
       dur = 0;
@@ -943,7 +1072,7 @@
     drawStartMarks(ig, ifit, picked, colorOf, baseIdx, 'inset');
     drawStartLabels(ig, ifit, picked, colorOf, baseIdx, st, inner, oo);
     var maxX = ifit.maxX;
-    var stepX = M.niceStep(maxX, 4);
+    var stepX = M.niceStep(maxX, Math.max(2, Math.min(6, Math.floor(inner.w / 55))));
     for (var v = 0; v <= maxX + 1e-6; v += stepX) {
       var pp = M.projectPoint(ifit, v, 0);
       if (pp.x < inner.x - 0.01 || pp.x > inner.x + inner.w + 0.01) { continue; }
@@ -953,8 +1082,19 @@
                       fill: st.text, 'font-size': 8.4 }, M.kmLabel(v));
     }
     el(g, 'text', { x: box.x + 6, y: inner.y + 10, fill: st.text, 'font-size': 8.0 }, 'z↑');
-    el(g, 'text', { x: box.x + 8, y: box.y + box.h - 3, fill: st.text, 'font-size': 8.0 },
-       '标签：时间(s) · 距发射点(m) · 文字颜色同曲线 · x/z 同比例');
+    var foots = [
+      '标签：时间(s) · 距发射点(m) · 文字颜色同曲线 · x/z 同比例',
+      '标签：时间(s) · 距发射点(m) · 颜色同曲线',
+      '时间(s) · 距离(m) · 颜色同曲线',
+      '时间(s) · 距离(m)'
+    ];
+    for (var fi = 0; fi < foots.length; fi++) {
+      if (M.estimateBox(foots[fi], 8.0).w <= Math.max(60, box.w - 16)) {
+        el(g, 'text', { x: box.x + 8, y: box.y + box.h - 3, fill: st.text, 'font-size': 8.0 }, foots[fi]);
+        break;
+      }
+    }
+    drawInsetHandles(svg, box);
     return { rect: box, inner: inner, t_cut_s: tCut, fit: ifit };
   }
 
@@ -1135,7 +1275,10 @@
       drawEnd(plotted, fit, rect, items, st);
       var insetHidden = M.insetHiddenOf(host);
       out.insetHidden = insetHidden;
-      var insetInfo = insetHidden ? null : drawInset(svg, rect, picked, colorOf, baseIdx, st, payload);
+      var insetBox = M.insetBoxOf(host, rect);
+      out.insetBox = insetBox;
+      var insetInfo = insetHidden ? null
+        : drawInset(svg, rect, picked, colorOf, baseIdx, st, payload, insetBox);
       if (insetInfo) {
         out.inset = { rect: insetInfo.rect, inner: insetInfo.inner, t_cut_s: insetInfo.t_cut_s };
       }
@@ -1274,21 +1417,61 @@
     return host.querySelector('svg.maneuver3d');
   }
 
-  /* 光标：放大后 = 可抓取（grab），拖动中 = 抓取中（grabbing）；适配视图恢复默认。 */
+  /* 光标：放大后 = 可抓取（grab），拖动中 = 抓取中（grabbing）；适配视图恢复默认。
+     inset 手柄/边框的 cursor 由 CSS（.m3d-inset-handle / .m3d-inset-edge）给；正在改尺寸时把
+     根光标也顶成对应方向（指针移出手柄时不闪回 grab）。 */
   function paintCursor(host) {
     var svg = hostSvg(host);
     if (!svg || !svg.style) { return; }
     var k = +M.viewStateOf(host).k;
     var dragging = !!(host._m3dDrag && host._m3dDrag.active);
-    svg.style.cursor = dragging ? 'grabbing' : (k > 1 ? 'grab' : '');
-    svg.style.touchAction = (k > 1 || dragging) ? 'none' : '';
+    var resizing = !!(host._m3dInsetDrag && host._m3dInsetDrag.active);
+    svg.style.cursor = resizing ? M.insetCursorOf(host._m3dInsetDrag.dir)
+                                : (dragging ? 'grabbing' : (k > 1 ? 'grab' : ''));
+    svg.style.touchAction = (k > 1 || dragging || resizing) ? 'none' : '';
+  }
+
+  /* 拖动期间每帧重建 SVG：移动/松手挂 window（节点上的 pointer capture 会随节点一起丢）。
+     主图平移与 inset 改尺寸共用；按 drag 对象归属清理，松手 / 取消 / 失焦都收尾。 */
+  function followPointer(host, drag, onMove) {
+    var win = (host.ownerDocument && host.ownerDocument.defaultView) || global;
+    function mine() { return host._m3dDrag === drag || host._m3dInsetDrag === drag; }
+    function move(e2) {
+      if (!mine()) { return; }
+      if (e2.pointerId !== undefined && drag.id !== undefined && e2.pointerId !== drag.id) { return; }
+      onMove(e2);
+    }
+    function end() {
+      if (!mine()) { return; }
+      if (host._m3dDrag === drag) { host._m3dDrag = null; }
+      if (host._m3dInsetDrag === drag) { host._m3dInsetDrag = null; }
+      drag.active = false;
+      if (drag.cleanup) { drag.cleanup(); drag.cleanup = null; }
+      paintCursor(host);
+    }
+    if (win && typeof win.addEventListener === 'function') {
+      win.addEventListener('pointermove', move);
+      win.addEventListener('pointerup', end);
+      win.addEventListener('pointercancel', end);
+      win.addEventListener('blur', end);
+      drag.cleanup = function () {
+        if (typeof win.removeEventListener === 'function') {
+          win.removeEventListener('pointermove', move);
+          win.removeEventListener('pointerup', end);
+          win.removeEventListener('pointercancel', end);
+          win.removeEventListener('blur', end);
+        }
+      };
+    }
   }
 
   /* 视口交互只绑一次（宿主重画不重复绑）：
    *   wheel     — 框线内、以指针为锚缩放；框外放行页面滚动；
    *   dblclick  — 框线内复位到适配视图；
-   *   pointerdown + window pointermove/up — 已放大时按住拖动平移。
-   * 拖动期间每帧都会重建 SVG，所以移动/松手监听挂在 window 上（不能依赖会被替换的节点上的 capture）。 */
+   *   pointerdown — ① inset 边框/四角/四边（8 向）→ 改 inset 尺寸（任何主图缩放级别都可用）
+   *                 ② inset 里面按下不拖主图（小窗是独立对象）
+   *                 ③ 否则、已放大时按住拖动平移主图。
+   * 移动/松手监听在 window（见 followPointer）。 */
   function bindViewport(host) {
     if (!host || host._m3dViewportBound) { return; }
     host._m3dViewportBound = true;
@@ -1298,7 +1481,8 @@
       var svg = hostSvg(host);
       if (!svg || !M.insidePlot(svg, ev)) { return; }
       ev.preventDefault();
-      if (host._m3dDrag && host._m3dDrag.active) { return; }
+      if ((host._m3dDrag && host._m3dDrag.active) ||
+          (host._m3dInsetDrag && host._m3dInsetDrag.active)) { return; }
       var v = M.viewStateOf(host);
       var rect = M.rectOf(M.VIEW);
       var anchor = M.clientToView(svg, ev.clientX, ev.clientY) ||
@@ -1324,26 +1508,58 @@
     host.addEventListener('pointerdown', function (ev) {
       if (!last || last.host !== host) { return; }
       if (host._m3dDrag && host._m3dDrag.active) { return; }
+      if (host._m3dInsetDrag && host._m3dInsetDrag.active) { return; }
       if (ev.button !== undefined && ev.button !== 0) { return; }
       if (ev.isPrimary === false) { return; }
       var svg = hostSvg(host);
       if (!svg) { return; }
-      var v = M.viewStateOf(host);
-      if (!(v.k > 1.0001)) { return; }              // 适配视图没有可平移的空间
       var tg = ev.target;
       if (tg && typeof tg.closest === 'function' && tg.closest('.m3d-inset-toggle')) { return; }
       var p = M.clientToView(svg, ev.clientX, ev.clientY);
       var rect = M.rectOf(M.VIEW);
       if (!p || p.x < rect.x || p.x > rect.x + rect.w || p.y < rect.y || p.y > rect.y + rect.h) { return; }
-      if (ev.preventDefault) { ev.preventDefault(); }
 
+      // ① inset 改尺寸：八向手柄 + 整圈边框命中带（几何判定，不依赖 SVG 节点）
+      if (!M.insetHiddenOf(host)) {
+        var box = M.insetBoxOf(host, rect);
+        var dir = M.insetDirAt(box, p.x, p.y);
+        if (dir) {
+          if (ev.preventDefault) { ev.preventDefault(); }
+          var bdrag = { id: ev.pointerId, active: true, dir: dir,
+                        x0: p.x, y0: p.y, box0: box };
+          host._m3dInsetDrag = bdrag;
+          followPointer(host, bdrag, function (e2) {
+            if (host._m3dInsetDrag !== bdrag) { return; }
+            var s2 = hostSvg(host);
+            if (!s2) { return; }
+            var p2 = M.clientToView(s2, e2.clientX, e2.clientY);
+            if (!p2) { return; }
+            var r2 = M.rectOf(M.VIEW);
+            var next = M.insetResized(bdrag.box0, r2, bdrag.dir,
+                                      p2.x - bdrag.x0, p2.y - bdrag.y0);
+            var cur = M.insetBoxOf(host, r2);
+            if (Math.abs(next.x - cur.x) < 1e-9 && Math.abs(next.y - cur.y) < 1e-9 &&
+                Math.abs(next.w - cur.w) < 1e-9 && Math.abs(next.h - cur.h) < 1e-9) { return; }
+            if (e2.preventDefault) { e2.preventDefault(); }
+            M.insetBoxSet(host, next, r2);
+            M.redraw();
+          });
+          paintCursor(host);
+          return;
+        }
+        if (p.x >= box.x && p.x <= box.x + box.w && p.y >= box.y && p.y <= box.y + box.h) {
+          return;                                  // inset 小窗内部：不拖主图
+        }
+      }
+
+      // ② 主图平移：只在已放大时（适配视图没有可平移的空间）
+      var v = M.viewStateOf(host);
+      if (!(v.k > 1.0001)) { return; }
+      if (ev.preventDefault) { ev.preventDefault(); }
       var drag = { id: ev.pointerId, active: true, x0: p.x, y0: p.y, dx0: v.dx, dy0: v.dy };
       host._m3dDrag = drag;
-      var win = (host.ownerDocument && host.ownerDocument.defaultView) || global;
-
-      function move(e2) {
-        if (!host._m3dDrag || host._m3dDrag !== drag) { return; }
-        if (e2.pointerId !== undefined && drag.id !== undefined && e2.pointerId !== drag.id) { return; }
+      followPointer(host, drag, function (e2) {
+        if (host._m3dDrag !== drag) { return; }
         var s2 = hostSvg(host);
         if (!s2) { return; }
         var p2 = M.clientToView(s2, e2.clientX, e2.clientY);
@@ -1356,27 +1572,7 @@
         if (e2.preventDefault) { e2.preventDefault(); }
         M.viewStateSet(host, next);
         M.redraw();
-      }
-      function end() {
-        if (!host._m3dDrag || host._m3dDrag !== drag) { return; }
-        host._m3dDrag = null;
-        if (drag.cleanup) { drag.cleanup(); drag.cleanup = null; }
-        paintCursor(host);
-      }
-      if (win && typeof win.addEventListener === 'function') {
-        win.addEventListener('pointermove', move);
-        win.addEventListener('pointerup', end);
-        win.addEventListener('pointercancel', end);
-        win.addEventListener('blur', end);
-        drag.cleanup = function () {
-          if (typeof win.removeEventListener === 'function') {
-            win.removeEventListener('pointermove', move);
-            win.removeEventListener('pointerup', end);
-            win.removeEventListener('pointercancel', end);
-            win.removeEventListener('blur', end);
-          }
-        };
-      }
+      });
       paintCursor(host);
     });
   }

@@ -1026,12 +1026,43 @@ const pt=M.clientToView(fake,610,320);
 const inside=M.insidePlot(fake,{clientX:686,clientY:562});
 const outside=M.insidePlot(fake,{clientX:30,clientY:40});
 const blind=M.insidePlot({getBoundingClientRect:()=>({left:0,top:0,width:0,height:0})},{clientX:1,clientY:1});
+// ---- 局部放大图改尺寸（2027-01-01）：纯几何（默认 270×184，左下角贴边；底边到开关上方 6px）----
+const box0=M.insetRectOf(rect);
+const clampLo=M.insetClamp({x:0,y:0,w:10,h:10},rect);
+const clampBig=M.insetClamp({x:-999,y:-999,w:9999,h:9999},rect);
+const east=M.insetResized(box0,rect,'e',60,0);
+const westOut=M.insetResized(box0,rect,'w',-100,0);
+const westIn=M.insetResized(box0,rect,'w',100,0);
+const southOut=M.insetResized(box0,rect,'s',0,50);
+const southIn=M.insetResized(box0,rect,'s',0,-50);
+const northOut=M.insetResized(box0,rect,'n',0,-100);
+const northIn=M.insetResized(box0,rect,'n',0,100);
+const seCorner=M.insetResized(box0,rect,'se',60,30);
+const nwCorner=M.insetResized(box0,rect,'nw',-100,-100);
+const dirs={
+  nw:M.insetDirAt(box0,64,285), ne:M.insetDirAt(box0,334,285),
+  sw:M.insetDirAt(box0,64,469), se:M.insetDirAt(box0,334,469),
+  n:M.insetDirAt(box0,199,285), s:M.insetDirAt(box0,199,469),
+  w:M.insetDirAt(box0,64,377), e:M.insetDirAt(box0,334,377),
+  inside:M.insetDirAt(box0,150,350), outside:M.insetDirAt(box0,55,300),
+  band:M.insetDirAt(box0,72,300)
+};
+const cursors={n:M.insetCursorOf('n'),e:M.insetCursorOf('e'),nw:M.insetCursorOf('nw'),ne:M.insetCursorOf('ne'),none:M.insetCursorOf('')};
+const hb={};
+const setBox=M.insetBoxSet(hb,{x:100,y:200,w:250,h:150},rect);
+const getBox=M.insetBoxOf(hb,rect);
+const defaultBox=M.insetBoxOf({},rect);
+const badBox=M.insetBoxSet({}, {x:100,y:100,w:10,h:10}, rect);
 process.stdout.write(JSON.stringify({
   zoomRatio:zo.s/fit.s, iso:Math.abs(xSpan-zSpan)<1e-9,
   anchorOK:Math.abs(after.x-ax)<1e-9&&Math.abs(after.y-ay)<1e-9, before:before, after:after,
   v1:v1, panned:panned, huge:huge, atMin:atMin, maxK:maxZ.k, minK:minZ.k,
   set:set, got:got, clampHost:clampHost,
-  pt:pt, inside:inside, outside:outside, blind:blind
+  pt:pt, inside:inside, outside:outside, blind:blind,
+  box0:box0, clampLo:clampLo, clampBig:clampBig, east:east, westOut:westOut, westIn:westIn,
+  southOut:southOut, southIn:southIn, northOut:northOut, northIn:northIn,
+  seCorner:seCorner, nwCorner:nwCorner, dirs:dirs, cursors:cursors,
+  setBox:setBox, getBox:getBox, defaultBox:defaultBox, badBox:badBox
 }));
 """
 
@@ -1053,6 +1084,27 @@ def test_sandbox_view_model_zooms_at_pointer_and_pans_1to1(tmp_path):
     assert abs(got["pt"]["x"] - 300) < 1e-9 and abs(got["pt"]["y"] - 150) < 1e-9, got["pt"]
     assert got["inside"] is True and got["outside"] is False, (got["inside"], got["outside"])
     assert got["blind"] is True, "映射拿不到时必须按在框内（宁可能滚，不能静默失灵）"
+    # ---- inset 改尺寸（2027-01-01）：纯几何 ----
+    assert got["box0"] == {"x": 64, "y": 285, "w": 270, "h": 184}, "默认 inset 还是左下角 270×184"
+    assert got["clampLo"] == {"x": 52, "y": 34, "w": 180, "h": 120}, "最小 180×120、不得超出主画区"
+    assert got["clampBig"] == {"x": 52, "y": 34, "w": 572, "h": 435}, "最大不能超出主画区，底边不压开关"
+    assert got["east"] == {"x": 64, "y": 285, "w": 330, "h": 184}, got["east"]
+    assert got["westOut"] == {"x": 52, "y": 285, "w": 282, "h": 184}, got["westOut"]
+    assert got["westIn"] == {"x": 154, "y": 285, "w": 180, "h": 184}, got["westIn"]
+    assert got["southOut"] == {"x": 64, "y": 285, "w": 270, "h": 184}, got["southOut"]
+    assert got["southIn"] == {"x": 64, "y": 285, "w": 270, "h": 134}, got["southIn"]
+    assert got["northOut"] == {"x": 64, "y": 185, "w": 270, "h": 284}, got["northOut"]
+    assert got["northIn"] == {"x": 64, "y": 349, "w": 270, "h": 120}, got["northIn"]
+    assert got["seCorner"] == {"x": 64, "y": 285, "w": 330, "h": 184}, got["seCorner"]
+    assert got["nwCorner"] == {"x": 52, "y": 185, "w": 282, "h": 284}, got["nwCorner"]
+    assert got["dirs"] == {"nw": "nw", "ne": "ne", "sw": "sw", "se": "se", "n": "n",
+                            "s": "s", "w": "w", "e": "e", "inside": None, "outside": None,
+                            "band": "w"}, got["dirs"]
+    assert got["cursors"] == {"n": "ns-resize", "e": "ew-resize", "nw": "nwse-resize",
+                               "ne": "nesw-resize", "none": ""}, got["cursors"]
+    assert got["getBox"] == {"x": 100, "y": 200, "w": 250, "h": 150}, got["getBox"]
+    assert got["defaultBox"] == {"x": 64, "y": 285, "w": 270, "h": 184}, got["defaultBox"]
+    assert got["badBox"] == {"x": 100, "y": 100, "w": 180, "h": 120}, got["badBox"]
 
 
 _VIEW_INTERACTION_PROBE = r"""
@@ -1101,33 +1153,54 @@ const eOut=ev({clientX:10,clientY:10,deltaY:-120,deltaMode:0});
 wheel(eOut);
 out.outside={prevented:!!eOut.defaultPrevented,k:M.viewStateOf(host).k};
 // 框线内滚轮（以指针为锚）：放大且 preventDefault
-const eIn=ev({clientX:300,clientY:280,deltaY:-120,deltaMode:0});
+const eIn=ev({clientX:480,clientY:200,deltaY:-120,deltaMode:0});
 wheel(eIn);
 out.inside={prevented:!!eIn.defaultPrevented,k:M.viewStateOf(host).k};
 // 拖动：先放大，然后按下（框内）→ window pointermove → pointerup
 M.viewStateSet(host,{k:2,dx:0,dy:0});
 M.redraw();
-host.listeners.pointerdown[0](ev({button:0,isPrimary:true,clientX:300,clientY:280,pointerId:7,target:E('g')}));
+host.listeners.pointerdown[0](ev({button:0,isPrimary:true,clientX:480,clientY:200,pointerId:7,target:E('g')}));
 out.dragStarted=!!(host._m3dDrag&&host._m3dDrag.active);
 const moveFns=(winListeners.pointermove||[]).slice();
-moveFns.forEach(fn=>fn(ev({clientX:340,clientY:295,pointerId:7})));
+moveFns.forEach(fn=>fn(ev({clientX:520,clientY:215,pointerId:7})));
 out.dragMove={dx:M.viewStateOf(host).dx,dy:M.viewStateOf(host).dy};
-moveFns.forEach(fn=>fn(ev({clientX:300+5000,clientY:280+5000,pointerId:7})));
+moveFns.forEach(fn=>fn(ev({clientX:480+5000,clientY:200+5000,pointerId:7})));
 const rect=M.rectOf(M.VIEW);
 out.dragClamp={dx:M.viewStateOf(host).dx,dy:M.viewStateOf(host).dy,maxX:rect.w/2,maxY:rect.h/2};
 (winListeners.pointerup||[]).slice().forEach(fn=>fn(ev({pointerId:7})));
 out.dragEnd={active:!!host._m3dDrag,moveListeners:(winListeners.pointermove||[]).length,upListeners:(winListeners.pointerup||[]).length};
 // 双击复位
-host.listeners.dblclick[0](ev({clientX:300,clientY:280}));
+host.listeners.dblclick[0](ev({clientX:480,clientY:200}));
 out.afterDbl={k:M.viewStateOf(host).k,dx:M.viewStateOf(host).dx,dy:M.viewStateOf(host).dy};
 // 适配视图下按下不进入拖动
-host.listeners.pointerdown[0](ev({button:0,isPrimary:true,clientX:300,clientY:280,pointerId:8,target:E('g')}));
+host.listeners.pointerdown[0](ev({button:0,isPrimary:true,clientX:480,clientY:200,pointerId:8,target:E('g')}));
 out.fitNoDrag=!!host._m3dDrag;
 // 缩放后：点 inset 开关不进入拖动（拖动是主图操作）
 M.viewStateSet(host,{k:2,dx:0,dy:0});
-host.listeners.pointerdown[0](ev({button:0,isPrimary:true,clientX:300,clientY:280,pointerId:9,
+host.listeners.pointerdown[0](ev({button:0,isPrimary:true,clientX:480,clientY:200,pointerId:9,
   target:{closest:(sel)=>sel==='.m3d-inset-toggle'?{}:null}}));
 out.toggleNoDrag=!!host._m3dDrag;
+// ---- inset 改尺寸（2027-01-01）：边框 → 角 → 小窗内部不拖主图 ----
+const vBefore=M.viewStateOf(host);
+host.listeners.pointerdown[0](ev({button:0,isPrimary:true,clientX:64,clientY:377,pointerId:10,target:E('g')}));
+out.insetEdgeDir=host._m3dInsetDrag?host._m3dInsetDrag.dir:null;
+const iMove=(winListeners.pointermove||[]).slice();
+iMove.forEach(fn=>fn(ev({clientX:94,clientY:377,pointerId:10})));
+out.insetAfterEdge=M.insetBoxOf(host,M.rectOf(M.VIEW));
+out.insetViewUnchanged=JSON.stringify(M.viewStateOf(host))===JSON.stringify(vBefore);
+(winListeners.pointerup||[]).slice().forEach(fn=>fn(ev({pointerId:10})));
+out.insetEdgeEnd={active:!!host._m3dInsetDrag, moveListeners:(winListeners.pointermove||[]).length};
+const bnow=M.insetBoxOf(host,M.rectOf(M.VIEW));
+host.listeners.pointerdown[0](ev({button:0,isPrimary:true,clientX:bnow.x,clientY:bnow.y,pointerId:11,target:E('g')}));
+out.insetCornerDir=host._m3dInsetDrag?host._m3dInsetDrag.dir:null;
+(winListeners.pointermove||[]).slice().forEach(fn=>fn(ev({clientX:bnow.x-100,clientY:bnow.y-60,pointerId:11})));
+out.insetAfterCorner=M.insetBoxOf(host,M.rectOf(M.VIEW));
+(winListeners.pointerup||[]).slice().forEach(fn=>fn(ev({pointerId:11})));
+out.insetCornerEnd={active:!!host._m3dInsetDrag, moveListeners:(winListeners.pointermove||[]).length};
+const bb=M.insetBoxOf(host,M.rectOf(M.VIEW));
+host.listeners.pointerdown[0](ev({button:0,isPrimary:true,clientX:bb.x+bb.w/2,clientY:bb.y+bb.h/2,pointerId:12,target:E('g')}));
+out.insetBodyNoDrag={main:!!host._m3dDrag, inset:!!host._m3dInsetDrag};
+out.finalBox=M.insetBoxOf(host,M.rectOf(M.VIEW));
 out.wheelListeners=(host.listeners.wheel||[]).length;
 process.stdout.write(JSON.stringify(out));
 """
@@ -1147,4 +1220,119 @@ def test_sandbox_viewport_wheel_and_drag_are_really_wired(tmp_path):
     assert got["afterDbl"] == {"k": 1, "dx": 0, "dy": 0}, got["afterDbl"]
     assert got["fitNoDrag"] is False, "适配视图下不该进入拖动"
     assert got["toggleNoDrag"] is False, "点 inset 开关不该触发拖动"
+    # ---- inset 改尺寸（2027-01-01）----
+    assert got["insetEdgeDir"] == "w", got.get("insetEdgeDir")
+    assert got["insetAfterEdge"] == {"x": 94, "y": 285, "w": 240, "h": 184}, got["insetAfterEdge"]
+    assert got["insetViewUnchanged"] is True, "改 inset 尺寸不能动主图视口"
+    assert got["insetEdgeEnd"] == {"active": False, "moveListeners": 0}, got["insetEdgeEnd"]
+    assert got["insetCornerDir"] == "nw", got.get("insetCornerDir")
+    assert got["insetAfterCorner"] == {"x": 52, "y": 225, "w": 282, "h": 244}, got["insetAfterCorner"]
+    assert got["insetCornerEnd"] == {"active": False, "moveListeners": 0}, got["insetCornerEnd"]
+    assert got["insetBodyNoDrag"] == {"main": False, "inset": False}, got["insetBodyNoDrag"]
+    assert got["finalBox"] == {"x": 52, "y": 225, "w": 282, "h": 244}, got["finalBox"]
     assert got["wheelListeners"] == 1, "重画多次后 wheel 监听被重复绑定"
+_INSET_RENDER_PROBE = r"""
+const fs=require('fs');
+const src=fs.readFileSync(process.argv[2],'utf8');
+function E(t){return {tagName:String(t).toUpperCase(),children:[],attrs:{},style:{},className:'',textContent:'',
+  appendChild(c){c.parentNode=this;this.children.push(c);return c},removeChild(c){c.parentNode=this;const i=this.children.indexOf(c);if(i>=0)this.children.splice(i,1);return c},
+  setAttribute(k,v){this.attrs[k]=String(v)},getAttribute(k){return this.attrs[k]||null},
+  addEventListener(){},querySelector(){return null},querySelectorAll(){return []},
+  getBoundingClientRect(){return {width:880,height:704,left:0,top:0}},get firstChild(){return this.children[0]||null}};}
+const document={createElementNS:(n,t)=>E(t),createElement:t=>E(t),createTextNode:t=>({nodeValue:t})};
+const sandbox={console,JSON,Math,Number,String,Object,Array,isFinite,RegExp,parseInt,isNaN,document,innerWidth:1200,
+  getComputedStyle:()=>({getPropertyValue:()=>''}),fetch:()=>{throw new Error('renderer fetch')}};
+sandbox.window=sandbox; sandbox.globalThis=sandbox;
+new Function('window','document','getComputedStyle',src)(sandbox,document,sandbox.getComputedStyle);
+const M=sandbox.MANEUVER3D;
+const data={style:{point_color:'#D32F2F',base_color:'#388E3C',text:'#555555',grid_major:'#CCCCCC',grid_minor:'#E9E9E9',axis:'#8A8A8A'},
+  track_alt_m:[1000],track_speed_ms:[300],track_duration_s:0.6,
+  missiles:[{key:'A',delay_s:0.2},{key:'B',delay_s:0.45},{key:'C',delay_s:0.0}],
+  tracks:[
+    {key:'A',label:'A',alt_m:1000,speed_ms:300,t_end_s:0.6,peak_n_g:20,radius_m:100,left:[[0,0],[30,0],[60,0],[90,4],[120,10]]},
+    {key:'B',label:'B',alt_m:1000,speed_ms:300,t_end_s:0.6,peak_n_g:25,radius_m:90,left:[[0,0],[30,0],[60,0],[90,10],[115,35]]},
+    {key:'C',label:'C',alt_m:1000,speed_ms:300,t_end_s:0.6,peak_n_g:30,radius_m:80,left:[[0,0],[30,2],[60,12],[90,30],[115,55]]}
+  ]};
+const keys=[{key:'A',tag:null},{key:'B',tag:null},{key:'C',tag:null}];
+function walk(n,fn){fn(n);(n.children||[]).forEach(c=>walk(c,fn));}
+function cls(n){return String(n.attrs['class']||n.className||'');}
+function scan(root){
+  let handles=[], edges=[], bg=null, insetPaths=0, labels=0, groups=0, mainMarks=0;
+  walk(root,n=>{
+    const c=cls(n);
+    if(n.tagName==='RECT' && /(^|\s)m3d-inset-bg(\s|$)/.test(c)){ if(!bg) bg={x:+n.attrs.x,y:+n.attrs.y,w:+n.attrs.width,h:+n.attrs.height}; }
+    if(n.tagName==='RECT' && /(^|\s)m3d-inset-handle(\s|$)/.test(c)) handles.push(n.attrs['data-inset-dir']);
+    if(n.tagName==='RECT' && /(^|\s)m3d-inset-edge(\s|$)/.test(c)) edges.push(n.attrs['data-inset-dir']);
+    if(n.tagName==='G' && /(^|\s)m3d-inset(\s|$)/.test(c)) groups++;
+    if(n.tagName==='TEXT' && /m3d-startlabel/.test(c)) labels++;
+    if(n.tagName==='G' && /m3d-startmark/.test(c) && (n.parentNode === root || true)){}
+  });
+  return {handles:handles.sort(), edges:edges.sort(), bg:bg, insetPaths:insetPaths, labels:labels, groups:groups};
+}
+const host=E('div');
+const res=M.render(host,data,keys,'A',1000,300);
+const s0=scan(host);
+const out={err:res.error, box:res.insetBox, inset:res.inset, handles:s0.handles, edges:s0.edges, bg:s0.bg, labels:s0.labels, groups:s0.groups};
+// 自定义尺寸（像图片拖过之后）：渲染必须用宿主保存的 box
+const host2=E('div');
+M.insetBoxSet(host2,{x:100,y:180,w:330,h:210},M.rectOf(M.VIEW));
+const res2=M.render(host2,data,keys,'A',1000,300);
+const s2=scan(host2);
+out.custom={box:res2.insetBox, bg:s2.bg, inner:res2.inset.inner, handles:s2.handles, labels:s2.labels};
+// 极端 box 进渲染：必须夹到主画区内（最小 180×120、底边不压开关）
+const host3=E('div'); host3._m3dInsetBox={x:-50,y:-50,w:9999,h:9999};
+const res3=M.render(host3,data,keys,'A',1000,300);
+out.clamped={box:res3.insetBox, bg:scan(host3).bg, inner:res3.inset.inner};
+// 隐藏 -> 没有 inset、没有手柄；再显示，尺寸还是那份
+host2._m3dInsetHidden=true; M.render(host2,data,keys,'A',1000,300);
+const sh=scan(host2);
+host2._m3dInsetHidden=false; const res4=M.render(host2,data,keys,'A',1000,300);
+const ss=scan(host2);
+out.hideShow={hiddenHandles:sh.handles.length, hiddenGroups:sh.groups, shownHandles:ss.handles.length, shownBox:res4.insetBox, shownBg:ss.bg};
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def test_inset_renders_eight_handles_and_uses_the_saved_box(tmp_path):
+    """局部放大图渲染：8 个手柄 + 4 条透明边框；用宿主保存的 box；隐藏时连手柄一起藏；尺寸持久。"""
+    got = _run_node_maneuver(tmp_path, "p_inset_render.js", _INSET_RENDER_PROBE)
+    assert got["err"] is None, got
+    assert got["box"] == {"x": 64, "y": 285, "w": 270, "h": 184}, got["box"]
+    assert got["bg"] == {"x": 64, "y": 285, "w": 270, "h": 184}, got["bg"]
+    assert got["handles"] == sorted(["nw", "n", "ne", "e", "se", "s", "sw", "w"]), got["handles"]
+    assert got["edges"] == sorted(["n", "e", "s", "w"]), got["edges"]
+    assert got["labels"] == 3 and got["groups"] == 1, (got["labels"], got["groups"])
+    cu = got["custom"]
+    assert cu["box"] == {"x": 100, "y": 180, "w": 330, "h": 210}, cu["box"]
+    assert cu["bg"] == {"x": 100, "y": 180, "w": 330, "h": 210}, cu["bg"]
+    assert cu["inner"]["w"] > 200 and cu["inner"]["h"] > 140, cu["inner"]
+    assert cu["handles"] == got["handles"], "手柄必须跟着新 box 走"
+    assert cu["labels"] == 3, cu["labels"]
+    cl = got["clamped"]
+    assert cl["box"] == {"x": 52, "y": 34, "w": 572, "h": 435}, cl["box"]
+    assert cl["bg"] == {"x": 52, "y": 34, "w": 572, "h": 435}, cl["bg"]
+    hs = got["hideShow"]
+    assert hs["hiddenHandles"] == 0 and hs["hiddenGroups"] == 0, "隐藏 inset 时手柄也要一起去掉"
+    assert hs["shownHandles"] == 8 and hs["shownBox"] == {"x": 100, "y": 180, "w": 330, "h": 210}, hs
+    assert hs["shownBg"] == {"x": 100, "y": 180, "w": 330, "h": 210}, hs
+
+
+def test_inset_resize_has_css_affordances_and_copy():
+    js = _read("maneuver3d.js")
+    code = _code(js)
+    for name in ("M.insetClamp = function", "M.insetBoxOf = function", "M.insetBoxSet = function",
+                 "M.insetResized = function", "M.insetDirAt = function", "M.insetCursorOf = function",
+                 "function drawInsetHandles("):
+        assert name in code, f"maneuver3d.js 缺少 {name}"
+    assert "m3d-inset-handle" in code and "m3d-inset-edge" in code and "m3d-inset-resize" in code
+    assert "M.insetDirAt(box, p.x, p.y)" in code and "M.insetResized(bdrag.box0" in code, "pointerdown 没接 inset 改尺寸"
+    assert "host._m3dInsetDrag = bdrag" in code and "followPointer(host, bdrag" in code
+    assert "M.insetBoxSet(host, next, r2)" in code and "M.redraw();" in code
+    css = _read("app.css")
+    for sel in (".m3d-inset-handle", ".m3d-inset-edge", 'data-inset-dir="nw"', "cursor:nwse-resize", "cursor:ns-resize"):
+        assert sel in css, f"app.css 缺少 inset 手柄规则 {sel}"
+    assert "m3d-inset-handle{fill:var(--card);stroke:var(--line)" in css, "手柄不能用固定色值"
+    html = _read("index.html")
+    assert "可拖边框/角改大小" in html, "卡片副标题没写局部放大可拖边框/角改大小"
+    app = _read("app.js")
+    assert "局部放大图像图片对象一样可以改大小" in app and "最小 180×120" in app, "读图说明没写改尺寸"
